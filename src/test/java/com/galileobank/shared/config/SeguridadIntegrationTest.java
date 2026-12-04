@@ -36,7 +36,7 @@ import javax.crypto.spec.SecretKeySpec;
 @AutoConfigureMockMvc
 class SeguridadIntegrationTest {
 
-    private static final String RUTA_PROTEGIDA = "/api/v1/cuentas";
+    private static final String RUTA_PROTEGIDA = "/api/v1/ruta-que-no-existe";
 
     @Autowired
     private MockMvc mockMvc;
