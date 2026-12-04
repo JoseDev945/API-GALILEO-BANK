@@ -5,6 +5,7 @@ import com.galileobank.identity.domain.Email;
 import com.galileobank.identity.domain.TipoDocumento;
 import com.galileobank.identity.domain.User;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -26,6 +27,11 @@ class InMemoryUserRepository implements UserRepository {
     @Override
     public void save(User user) {
         users.put(user.id(), user);
+    }
+
+    @Override
+    public Optional<User> findByEmail(Email correo) {
+        return users.values().stream().filter(u -> u.contact().correo().equals(correo)).findFirst();
     }
 
     @Override

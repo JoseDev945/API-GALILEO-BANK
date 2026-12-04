@@ -64,6 +64,12 @@ class GlobalExceptionHandlerTest {
             throw new BusinessRuleException("SALDO_INSUFICIENTE", "No tienes saldo suficiente.");
         }
 
+        @GetMapping("/limite")
+        String limite() {
+            throw new com.galileobank.shared.domain.RateLimitedException(
+                    "REENVIO_MUY_PRONTO", "Espera antes de reenviar.", java.time.Duration.ofSeconds(42));
+        }
+
         @GetMapping("/explota")
         String explota() {
             throw new IllegalStateException("fallo interno: SELECT * FROM cuentas");
@@ -111,6 +117,15 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/regla"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("SALDO_INSUFICIENTE"));
+    }
+
+    @Test
+    void limiteDeFrecuenciaDevuelve429ConRetryAfter() throws Exception {
+        mockMvc.perform(get("/limite"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Retry-After", "42"))
+                .andExpect(jsonPath("$.code").value("REENVIO_MUY_PRONTO"))
+                .andExpect(jsonPath("$.retryAfterSeconds").value(42));
     }
 
     @Test

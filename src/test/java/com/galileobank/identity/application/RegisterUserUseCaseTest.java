@@ -35,7 +35,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class RegisterUserUseCaseTest {
 
     private static final UUID ID = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-7c8d9e0f1a2b");
-    private static final VerificationPolicy POLICY = new VerificationPolicy(Duration.ofMinutes(10), Duration.ofSeconds(60));
+    private static final VerificationPolicy POLICY =
+            new VerificationPolicy(Duration.ofMinutes(10), Duration.ofSeconds(60), 5);
 
     @Mock UserRepository users;
     @Mock VerificationCodeRepository codes;
@@ -48,8 +49,9 @@ class RegisterUserUseCaseTest {
 
     @BeforeEach
     void preparar() {
-        useCase = new RegisterUserUseCase(users, codes, emailSender, hasher, codeGenerator, ids,
-                Clock.fixed(NOW, ZoneOffset.UTC), POLICY);
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        VerificationCodeIssuer issuer = new VerificationCodeIssuer(codes, emailSender, hasher, codeGenerator, clock, POLICY);
+        useCase = new RegisterUserUseCase(users, hasher, ids, clock, issuer);
     }
 
     private void caminoFeliz() {
@@ -91,7 +93,7 @@ class RegisterUserUseCaseTest {
     void devuelveLoNecesarioParaLaPantallaDeConfirmacion() {
         caminoFeliz();
 
-        RegistrationResult result = useCase.execute(command());
+        CodeDispatch result = useCase.execute(command());
 
         assertThat(result.maskedEmail()).isEqualTo("ana•••@correo.com");
         assertThat(result.expiresInSeconds()).isEqualTo(600);

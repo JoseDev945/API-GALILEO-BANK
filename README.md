@@ -43,6 +43,15 @@ Arquitectura por capas dentro del módulo, con la dependencia siempre hacia aden
 | Endpoint | Qué hace |
 |---|---|
 | `POST /api/v1/auth/registro` | Crea la cuenta (pendiente) y envía un código de 6 dígitos al correo |
+| `POST /api/v1/auth/verificar` | Valida el código `{correo, codigo}` y activa la cuenta |
+| `POST /api/v1/auth/reenviar-codigo` | Envía un código nuevo `{correo}` (invalida el anterior) |
+
+Verificación del correo: máximo de 5 intentos fallidos (`galileo.identity.verification.max-attempts`),
+después el código se bloquea y hay que pedir otro. Errores propios (todos con `code` en el problem+json):
+`CODIGO_INVALIDO` (422, indica los intentos restantes), `CODIGO_EXPIRADO` (422), `CODIGO_BLOQUEADO` (422) y
+`REENVIO_MUY_PRONTO` (429, con cabecera `Retry-After` en segundos). Para no revelar qué correos existen,
+un correo desconocido o ya verificado recibe el mismo `CODIGO_INVALIDO` al verificar y la misma respuesta 200
+(sin envío) al reenviar. Tras verificar, el front debe llamar al inicio de sesión (aún no implementado).
 
 Contrato con el front (difiere del borrador del `RegistroDraft` en tres puntos):
 - `fechaNacimiento` en ISO `yyyy-MM-dd` (el front convierte desde `DD/MM/AAAA`).

@@ -22,6 +22,27 @@ public record VerificationCode(Email correo, String codeHash, Instant expiresAt,
         return new VerificationCode(correo, codeHash, now.plus(validFor), 0, now);
     }
 
+    /** Un código vence exactamente en {@code expiresAt}: en ese instante ya no sirve. */
+    public boolean isExpiredAt(Instant now) {
+        return !now.isBefore(expiresAt);
+    }
+
+    /** Tras demasiados intentos fallidos el código se bloquea y hay que pedir uno nuevo. */
+    public boolean isLocked(int maxAttempts) {
+        return attempts >= maxAttempts;
+    }
+
+    /** Copia con un intento fallido más. */
+    public VerificationCode withFailedAttempt() {
+        return new VerificationCode(correo, codeHash, expiresAt, attempts + 1, sentAt);
+    }
+
+    /** Cuánto falta para poder pedir un reenvío; {@link Duration#ZERO} si ya se puede. */
+    public Duration resendWait(Instant now, Duration cooldown) {
+        Duration remaining = Duration.between(now, sentAt.plus(cooldown));
+        return remaining.isNegative() ? Duration.ZERO : remaining;
+    }
+
     @Override
     public String toString() {
         return "VerificationCode[correo=" + correo.masked() + ", expiresAt=" + expiresAt + ", attempts=" + attempts + "]";
