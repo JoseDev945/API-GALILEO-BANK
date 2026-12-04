@@ -3,6 +3,8 @@ package com.galileobank.identity.application;
 import com.galileobank.identity.domain.IdentityErrors;
 import com.galileobank.identity.domain.User;
 import com.galileobank.identity.domain.VerificationCode;
+import com.galileobank.identity.events.UserActivated;
+import com.galileobank.shared.domain.EventPublisher;
 import java.time.Clock;
 
 /**
@@ -28,18 +30,21 @@ public class VerifyEmailUseCase {
     private final SecretHasher hasher;
     private final Clock clock;
     private final VerificationPolicy policy;
+    private final EventPublisher events;
 
     public VerifyEmailUseCase(
             UserRepository users,
             VerificationCodeRepository codes,
             SecretHasher hasher,
             Clock clock,
-            VerificationPolicy policy) {
+            VerificationPolicy policy,
+            EventPublisher events) {
         this.users = users;
         this.codes = codes;
         this.hasher = hasher;
         this.clock = clock;
         this.policy = policy;
+        this.events = events;
     }
 
     /** @return la cuenta ya activada */
@@ -63,6 +68,8 @@ public class VerifyEmailUseCase {
         User active = user.activate();
         users.save(active);
         codes.delete(command.correo());
+        // Se avisa al resto del sistema solo cuando la activación ya quedó guardada.
+        events.publish(new UserActivated(active.id(), clock.instant()));
         return active;
     }
 }

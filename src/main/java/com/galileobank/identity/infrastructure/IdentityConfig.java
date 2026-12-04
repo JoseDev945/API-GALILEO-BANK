@@ -10,6 +10,7 @@ import com.galileobank.identity.application.VerificationCodeRepository;
 import com.galileobank.identity.application.VerificationEmailSender;
 import com.galileobank.identity.application.VerificationPolicy;
 import com.galileobank.identity.application.VerifyEmailUseCase;
+import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -53,8 +54,9 @@ class IdentityConfig {
             VerificationCodeRepository codes,
             SecretHasher hasher,
             Clock clock,
-            VerificationPolicy policy) {
-        return new VerifyEmailUseCase(users, codes, hasher, clock, policy);
+            VerificationPolicy policy,
+            EventPublisher events) {
+        return new VerifyEmailUseCase(users, codes, hasher, clock, policy, events);
     }
 
     @Bean

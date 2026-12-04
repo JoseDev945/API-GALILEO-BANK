@@ -14,7 +14,9 @@ import com.galileobank.identity.domain.Email;
 import com.galileobank.identity.domain.User;
 import com.galileobank.identity.domain.UserStatus;
 import com.galileobank.identity.domain.VerificationCode;
+import com.galileobank.identity.events.UserActivated;
 import com.galileobank.shared.domain.BusinessRuleException;
+import com.galileobank.shared.domain.EventPublisher;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneOffset;
@@ -36,12 +38,13 @@ class VerifyEmailUseCaseTest {
     @Mock UserRepository users;
     @Mock VerificationCodeRepository codes;
     @Mock SecretHasher hasher;
+    @Mock EventPublisher events;
 
     private VerifyEmailUseCase useCase;
 
     @BeforeEach
     void preparar() {
-        useCase = new VerifyEmailUseCase(users, codes, hasher, Clock.fixed(NOW.plusSeconds(30), ZoneOffset.UTC), POLICY);
+        useCase = new VerifyEmailUseCase(users, codes, hasher, Clock.fixed(NOW.plusSeconds(30), ZoneOffset.UTC), POLICY, events);
     }
 
     private static VerificationCode codigoVigente() {
@@ -65,6 +68,11 @@ class VerifyEmailUseCaseTest {
         verify(users).save(guardado.capture());
         assertThat(guardado.getValue().status()).isEqualTo(UserStatus.ACTIVE);
         verify(codes).delete(CORREO); // un código solo sirve una vez
+
+        ArgumentCaptor<UserActivated> evento = ArgumentCaptor.forClass(UserActivated.class);
+        verify(events).publish(evento.capture());
+        assertThat(evento.getValue().userId()).isEqualTo(result.id());
+        assertThat(evento.getValue().occurredAt()).isEqualTo(NOW.plusSeconds(30));
     }
 
     @Test
@@ -81,6 +89,7 @@ class VerifyEmailUseCaseTest {
         verify(codes).save(guardado.capture());
         assertThat(guardado.getValue().attempts()).isEqualTo(1);
         verify(users, never()).save(any());
+        verify(events, never()).publish(any()); // sin activación no hay evento
     }
 
     @Test
@@ -92,6 +101,7 @@ class VerifyEmailUseCaseTest {
                 .extracting("code").isEqualTo("CODIGO_INVALIDO");
 
         verify(users, never()).save(any());
+        verify(events, never()).publish(any()); // sin activación no hay evento
     }
 
     @Test
@@ -103,6 +113,7 @@ class VerifyEmailUseCaseTest {
                 .extracting("code").isEqualTo("CODIGO_EXPIRADO");
 
         verify(users, never()).save(any());
+        verify(events, never()).publish(any()); // sin activación no hay evento
     }
 
     @Test
@@ -114,6 +125,7 @@ class VerifyEmailUseCaseTest {
                 .extracting("code").isEqualTo("CODIGO_BLOQUEADO");
 
         verify(users, never()).save(any());
+        verify(events, never()).publish(any()); // sin activación no hay evento
         verify(codes, never()).save(any());
     }
 

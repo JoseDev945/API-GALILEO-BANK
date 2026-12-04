@@ -86,6 +86,14 @@ puertos (`FaqCatalog`, `PlaceCatalog`): cambiarlos por base de datos o un CMS no
 Si se envía solo una coordenada la API responde `422 UBICACION_INCOMPLETA`. Se omite `x`/`y` del front: eran
 posiciones del mapa esquemático que desaparece con un mapa real.
 
+## Eventos entre módulos
+
+Los módulos no se llaman entre sí: publican eventos (`shared.domain.DomainEvent`, nombrados en pasado y sin datos
+sensibles) mediante el puerto `EventPublisher`. Hoy viajan por el bus de eventos de Spring dentro del mismo proceso;
+si un módulo pasa a ser microservicio, solo cambia el adaptador (cola de mensajes). El contrato público de cada módulo
+vive en su paquete `events` (p. ej. `identity.events.UserActivated`, que dispara la apertura de la cuenta de ahorros).
+Con base de datos habrá que publicar después de confirmar la transacción.
+
 ## Formato de errores
 
 Todo error se devuelve como `application/problem+json` (RFC 9457) con el mismo formato:
