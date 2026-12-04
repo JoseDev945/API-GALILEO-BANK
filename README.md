@@ -74,6 +74,18 @@ usa `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL
 `persistence` = `memory` (solo desarrollo). **El perfil `prod` exige `smtp` y `sqlserver`; mientras no exista
 el adaptador de SQL Server la app no arranca en `prod`, a propósito.**
 
+## Módulo `support` (ayuda)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/ayuda/faqs` | Preguntas frecuentes (`id`, `categoria`, `pregunta`, `respuesta`) |
+| `GET /api/v1/ubicaciones?lat=&lng=&tipo=` | Sucursales y cajeros. Con `lat`+`lng` calcula `distanciaKm` (haversine, 1 decimal) y ordena por cercanía; `tipo` = `atm` o `sucursal` |
+
+Son contenido de solo lectura. Hoy los catálogos están fijos en el código (datos de ejemplo del prototipo) detrás de
+puertos (`FaqCatalog`, `PlaceCatalog`): cambiarlos por base de datos o un CMS no toca los casos de uso.
+Si se envía solo una coordenada la API responde `422 UBICACION_INCOMPLETA`. Se omite `x`/`y` del front: eran
+posiciones del mapa esquemático que desaparece con un mapa real.
+
 ## Formato de errores
 
 Todo error se devuelve como `application/problem+json` (RFC 9457) con el mismo formato:
