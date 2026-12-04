@@ -16,6 +16,11 @@ galileo:
     # "log" escribe el código en el log (solo desarrollo). "smtp" envía correos reales.
     mode: log
     from: ${MAIL_FROM:no-reply@galileobank.example}
+  security:
+    jwt:
+      access-ttl: 1h # vida del token de acceso
+      # secret: llega por JWT_SECRET (Base64, 32+ bytes). Sin ella, en desarrollo se usa una clave aleatoria.
+      secret: ${JWT_SECRET:}
   identity:
     verification:
       code-ttl: 10m # vida del código de verificación

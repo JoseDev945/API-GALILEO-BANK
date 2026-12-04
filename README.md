@@ -45,6 +45,14 @@ Arquitectura por capas dentro del módulo, con la dependencia siempre hacia aden
 | `POST /api/v1/auth/registro` | Crea la cuenta (pendiente) y envía un código de 6 dígitos al correo |
 | `POST /api/v1/auth/verificar` | Valida el código `{correo, codigo}` y activa la cuenta |
 | `POST /api/v1/auth/reenviar-codigo` | Envía un código nuevo `{correo}` (invalida el anterior) |
+| `POST /api/v1/auth/login` | `{usuario, clave}` → `{token, tipo: "Bearer", expiraEnSegundos}` (JWT HS256) |
+
+Login: usuario inexistente y clave incorrecta dan el mismo `401 CREDENCIALES_INVALIDAS` (y tardan igual, se
+compara contra un hash señuelo). Con la clave correcta pero el correo sin verificar responde `403 CUENTA_NO_VERIFICADA`.
+El JWT lleva solo el id de la cuenta (`sub`), emisor y vencimiento; no lleva datos personales.
+Configuración: `JWT_SECRET` (Base64, mínimo 32 bytes; **obligatoria en `prod`**, en desarrollo se genera una
+aleatoria al arrancar) y `galileo.security.jwt.access-ttl` (1 h por defecto). Aún no hay refresh token ni
+protección de endpoints con el token: son las siguientes tareas.
 
 Verificación del correo: máximo de 5 intentos fallidos (`galileo.identity.verification.max-attempts`),
 después el código se bloquea y hay que pedir otro. Errores propios (todos con `code` en el problem+json):

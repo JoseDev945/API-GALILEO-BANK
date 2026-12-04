@@ -70,6 +70,16 @@ class GlobalExceptionHandlerTest {
                     "REENVIO_MUY_PRONTO", "Espera antes de reenviar.", java.time.Duration.ofSeconds(42));
         }
 
+        @GetMapping("/no-autenticado")
+        String noAutenticado() {
+            throw new com.galileobank.shared.domain.UnauthorizedException("CREDENCIALES_INVALIDAS", "No autenticado.");
+        }
+
+        @GetMapping("/prohibido")
+        String prohibido() {
+            throw new com.galileobank.shared.domain.ForbiddenException("CUENTA_NO_VERIFICADA", "Prohibido.");
+        }
+
         @GetMapping("/explota")
         String explota() {
             throw new IllegalStateException("fallo interno: SELECT * FROM cuentas");
@@ -126,6 +136,20 @@ class GlobalExceptionHandlerTest {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Retry-After", "42"))
                 .andExpect(jsonPath("$.code").value("REENVIO_MUY_PRONTO"))
                 .andExpect(jsonPath("$.retryAfterSeconds").value(42));
+    }
+
+    @Test
+    void noAutenticadoDevuelve401() throws Exception {
+        mockMvc.perform(get("/no-autenticado"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("CREDENCIALES_INVALIDAS"));
+    }
+
+    @Test
+    void sinPermisoDevuelve403() throws Exception {
+        mockMvc.perform(get("/prohibido"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CUENTA_NO_VERIFICADA"));
     }
 
     @Test

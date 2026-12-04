@@ -2,7 +2,9 @@ package com.galileobank.identity.domain;
 
 import com.galileobank.shared.domain.BusinessRuleException;
 import com.galileobank.shared.domain.ConflictException;
+import com.galileobank.shared.domain.ForbiddenException;
 import com.galileobank.shared.domain.RateLimitedException;
+import com.galileobank.shared.domain.UnauthorizedException;
 import java.time.Duration;
 
 /**
@@ -24,6 +26,15 @@ public final class IdentityErrors {
 
     public static ConflictException documentTaken() {
         return new ConflictException("DOCUMENTO_YA_REGISTRADO", "Ya existe una cuenta con ese documento.");
+    }
+
+    /** Mismo error para usuario inexistente y contraseña incorrecta: no revela qué usuarios existen. */
+    public static UnauthorizedException invalidCredentials() {
+        return new UnauthorizedException("CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.");
+    }
+
+    public static ForbiddenException accountNotVerified() {
+        return new ForbiddenException("CUENTA_NO_VERIFICADA", "Debes confirmar tu correo antes de iniciar sesión.");
     }
 
     public static BusinessRuleException underage() {
