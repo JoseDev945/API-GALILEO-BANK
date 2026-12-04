@@ -73,6 +73,23 @@ class SeguridadIntegrationTest {
     }
 
     @Test
+    void unaEscrituraConTokenBearerNoNecesitaTokenCsrf() throws Exception {
+        String valido = token(encoder, Instant.now(), Duration.ofMinutes(5));
+
+        mockMvc.perform(post(RUTA_PROTEGIDA).header(HttpHeaders.AUTHORIZATION, "Bearer " + valido)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound()); // pasó seguridad y CSRF; solo falta que exista el endpoint
+    }
+
+    @Test
+    void unaEscrituraSinTokenEnRutaProtegidaSeRechazaPorCsrf() throws Exception {
+        // CSRF sigue activo fuera de las exenciones: sin credencial no se llega ni a evaluar el 401.
+        mockMvc.perform(post(RUTA_PROTEGIDA).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESO_DENEGADO"));
+    }
+
+    @Test
     void unTokenVencidoDevuelve401() throws Exception {
         String vencido = token(encoder, Instant.now().minus(Duration.ofHours(3)), Duration.ofMinutes(5));
 

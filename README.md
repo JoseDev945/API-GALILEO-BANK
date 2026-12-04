@@ -98,7 +98,7 @@ Con base de datos habrá que publicar después de confirmar la transacción.
 
 Todo endpoint exige `Authorization: Bearer <jwt>` **salvo** la lista de `PublicPaths` (auth, ayuda, ubicaciones,
 sonda de salud y documentación): se niega por defecto. Esa misma lista decide qué endpoints muestran candado en Swagger.
-- Sin sesión en el servidor y sin cookies; por eso CSRF está desactivado (la credencial va en la cabecera, que el navegador no añade solo).
+- Sin sesión en el servidor y sin cookies. CSRF sigue activo y se exime solo en rutas públicas y en peticiones con token Bearer (la credencial va en la cabecera, que el navegador no añade solo).
 - 401 `NO_AUTENTICADO` (con `WWW-Authenticate: Bearer`) y 403 `ACCESO_DENEGADO` usan el mismo `problem+json` con `traceId`.
 - CORS solo para `galileo.security.cors.allowed-origins` (por defecto los orígenes de Ionic/Capacitor en local;
   en cada ambiente se sobrescribe con `GALILEO_SECURITY_CORS_ALLOWED_ORIGINS`, separados por comas).

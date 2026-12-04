@@ -21,8 +21,10 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *
  * <ul>
  *   <li><b>Sin sesión en el servidor</b> (stateless): cada petición trae su token; no hay cookies.</li>
- *   <li><b>CSRF desactivado</b> a propósito: ese ataque aprovecha cookies que el navegador envía solo,
- *       y aquí la credencial va en la cabecera {@code Authorization}, que el navegador no añade por su cuenta.</li>
+ *   <li><b>CSRF activo</b>, con exenciones mínimas: ese ataque aprovecha cookies que el navegador envía solo,
+ *       y aquí la credencial va en la cabecera {@code Authorization}, que el navegador no añade por su cuenta;
+ *       por eso se exime a las peticiones con token Bearer y a las rutas públicas, y nada más. Una petición
+ *       sin token a una ruta protegida recibe 403 (falta el token anti-CSRF) en vez de 401.</li>
  *   <li><b>CORS</b> solo para los orígenes configurados (la app Ionic).</li>
  *   <li>Spring Security añade además cabeceras seguras por defecto ({@code X-Content-Type-Options},
  *       {@code Cache-Control: no-store}, etc.).</li>
@@ -38,7 +40,9 @@ public class SecurityConfig {
             throws Exception {
         ProblemSecurityHandlers problemHandlers = new ProblemSecurityHandlers(tracer);
         http
-                .csrf(csrf -> csrf.disable())
+                // CSRF sigue activo. Se exime solo donde no puede haber ataque: las rutas públicas (no hay sesión
+                // que suplantar) y las peticiones con token Bearer (el servidor de recursos las exime solo).
+                .csrf(csrf -> csrf.ignoringRequestMatchers(PublicPaths.PATTERNS))
                 .cors(c -> c.configurationSource(cors))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
