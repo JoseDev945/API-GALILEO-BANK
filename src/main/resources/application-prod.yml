@@ -2,6 +2,13 @@
 # En un banco no se publica el contrato interno de la API ni una consola interactiva
 # a internet, así que Swagger UI y /v3/api-docs quedan apagados fuera de dev/staging.
 
+# En producción se traza el 10 % de las peticiones por defecto. Se puede ajustar sin
+# recompilar con TRACING_SAMPLING_PROBABILITY. Los errores siguen visibles en logs y métricas.
+management:
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+
 springdoc:
   api-docs:
     enabled: false

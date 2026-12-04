@@ -18,6 +18,23 @@ docker build -t galileo-bank-api .
 Ningún secreto vive en el repositorio. La conexión a SQL Server y la clave JWT se inyectan como
 variables de entorno desde el gestor de secretos.
 
+## Observabilidad (OpenTelemetry)
+
+La API exporta **trazas, métricas y logs** por OTLP a un OpenTelemetry Collector. El destino se
+configura solo con variables de entorno estándar, sin recompilar:
+
+| Variable | Para qué |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | URL del collector, p. ej. `http://otel-collector:4318` |
+| `OTEL_EXPORTER_OTLP_HEADERS` | Cabeceras de autenticación del backend (si las pide) |
+| `DEPLOY_ENV` | Ambiente que aparece en los datos (`local`, `staging`, `prod`) |
+| `TRACING_SAMPLING_PROBABILITY` | Fracción de peticiones trazadas (0.0–1.0). Por defecto 1.0, y 0.1 en `prod` |
+
+- Cada petición continúa la traza que traiga el cliente (cabecera W3C `traceparent`) y su `traceId`
+  aparece en cada línea de log, así que un error en logs se encuentra directo en la traza.
+- Sin `OTEL_EXPORTER_OTLP_ENDPOINT` la API funciona igual, pero intentará exportar a `localhost:4318`
+  y registrará avisos de conexión; en desarrollo local es normal.
+
 ## Pipeline (GitHub Actions)
 
 | Workflow | Cuándo | Qué exige |

@@ -13,6 +13,29 @@ server:
   shutdown: graceful
 
 management:
+  # --- Observabilidad con OpenTelemetry --------------------------------------------
+  # La API exporta trazas, métricas y logs por OTLP a un OpenTelemetry Collector.
+  # El destino NO se escribe aquí: Spring Boot lee las variables estándar de OTel, p. ej.
+  #   OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+  #   OTEL_EXPORTER_OTLP_HEADERS=...   (si el backend exige autenticación)
+  # Así el mismo contenedor funciona en cualquier ambiente sin recompilar.
+  opentelemetry:
+    resource-attributes:
+      # Identifican quién emitió cada dato; con varios módulos/microservicios
+      # permiten filtrar por servicio y por ambiente en el backend de monitoreo.
+      service.name: ${spring.application.name}
+      service.namespace: galileo-bank
+      deployment.environment.name: ${DEPLOY_ENV:local}
+  tracing:
+    sampling:
+      # Fracción de peticiones que se trazan (0.0 a 1.0). En local se traza todo;
+      # el perfil prod la baja para no saturar el backend (ver application-prod.yml).
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  metrics:
+    distribution:
+      # Histogramas de latencia: permiten calcular p95/p99 en el backend, no solo promedios.
+      percentiles-histogram:
+        http.server.requests: true
   endpoints:
     web:
       exposure:
