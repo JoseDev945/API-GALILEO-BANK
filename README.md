@@ -108,7 +108,7 @@ sonda de salud y documentación): se niega por defecto. Esa misma lista decide q
 
 | Endpoint | Qué hace |
 |---|---|
-| `GET /api/v1/cuentas` | Productos del cliente autenticado: `id`, `tipo` (`ahorros`, `corriente` o `tarjeta`)|`corriente`|`tarjeta`), `nombre`, `ultimos4`, `saldo`, `esDisponible` (solo tarjeta) |
+| `GET /api/v1/cuentas` | Productos del cliente autenticado: `id`, `tipo` (`ahorros`, `corriente` o `tarjeta`), `nombre`, `ultimos4`, `saldo`, `esDisponible` (solo tarjeta) |
 
 - Al verificar el correo, `identity` publica `UserActivated` y `accounts` abre la **cuenta de ahorros** (saldo 0; idempotente).
 - El id del cliente sale siempre del token (`AuthenticatedUser.idOf(principal)`), nunca de la URL: nadie puede pedir cuentas ajenas.
