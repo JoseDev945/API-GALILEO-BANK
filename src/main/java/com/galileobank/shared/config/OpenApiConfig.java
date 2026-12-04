@@ -3,7 +3,9 @@ package com.galileobank.shared.config;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -19,6 +21,27 @@ public class OpenApiConfig {
 
     /** Nombre del esquema de seguridad; los controladores protegidos lo referencian con {@code @SecurityRequirement}. */
     public static final String BEARER_AUTH = "bearerAuth";
+
+    /**
+     * Marca como protegido (candado en Swagger UI) todo endpoint que no sea público. Se decide por la
+     * misma lista que usa el filtro de seguridad, así la documentación nunca contradice a la API.
+     */
+    @Bean
+    public OpenApiCustomizer bearerOnProtectedPaths() {
+        return OpenApiConfig::requireBearerOnProtectedPaths;
+    }
+
+    static void requireBearerOnProtectedPaths(OpenAPI openApi) {
+        if (openApi.getPaths() == null) {
+            return;
+        }
+        openApi.getPaths().forEach((path, item) -> {
+            if (!PublicPaths.matches(path)) {
+                item.readOperations().forEach(operation ->
+                        operation.addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH)));
+            }
+        });
+    }
 
     @Bean
     public OpenAPI galileoOpenApi() {

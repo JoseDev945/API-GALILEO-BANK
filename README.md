@@ -51,8 +51,8 @@ Login: usuario inexistente y clave incorrecta dan el mismo `401 CREDENCIALES_INV
 compara contra un hash señuelo). Con la clave correcta pero el correo sin verificar responde `403 CUENTA_NO_VERIFICADA`.
 El JWT lleva solo el id de la cuenta (`sub`), emisor y vencimiento; no lleva datos personales.
 Configuración: `JWT_SECRET` (Base64, mínimo 32 bytes; **obligatoria en `prod`**, en desarrollo se genera una
-aleatoria al arrancar) y `galileo.security.jwt.access-ttl` (1 h por defecto). Aún no hay refresh token ni
-protección de endpoints con el token: son las siguientes tareas.
+aleatoria al arrancar) y `galileo.security.jwt.access-ttl` (1 h por defecto). Aún no hay refresh token.
+
 
 Verificación del correo: máximo de 5 intentos fallidos (`galileo.identity.verification.max-attempts`),
 después el código se bloquea y hay que pedir otro. Errores propios (todos con `code` en el problem+json):
@@ -93,6 +93,16 @@ sensibles) mediante el puerto `EventPublisher`. Hoy viajan por el bus de eventos
 si un módulo pasa a ser microservicio, solo cambia el adaptador (cola de mensajes). El contrato público de cada módulo
 vive en su paquete `events` (p. ej. `identity.events.UserActivated`, que dispara la apertura de la cuenta de ahorros).
 Con base de datos habrá que publicar después de confirmar la transacción.
+
+## Seguridad de la API
+
+Todo endpoint exige `Authorization: Bearer <jwt>` **salvo** la lista de `PublicPaths` (auth, ayuda, ubicaciones,
+sonda de salud y documentación): se niega por defecto. Esa misma lista decide qué endpoints muestran candado en Swagger.
+- Sin sesión en el servidor y sin cookies. CSRF sigue activo y se exime solo en rutas públicas y en peticiones con token Bearer (la credencial va en la cabecera, que el navegador no añade solo).
+- 401 `NO_AUTENTICADO` (con `WWW-Authenticate: Bearer`) y 403 `ACCESO_DENEGADO` usan el mismo `problem+json` con `traceId`.
+- CORS solo para `galileo.security.cors.allowed-origins` (por defecto los orígenes de Ionic/Capacitor en local;
+  en cada ambiente se sobrescribe con `GALILEO_SECURITY_CORS_ALLOWED_ORIGINS`, separados por comas).
+- Cabeceras seguras por defecto de Spring Security (`X-Content-Type-Options`, `Cache-Control`, ...).
 
 ## Formato de errores
 

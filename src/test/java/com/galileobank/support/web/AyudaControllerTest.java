@@ -21,11 +21,14 @@ import io.micrometer.tracing.Tracer;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(AyudaController.class)
+// La seguridad se prueba aparte (SeguridadIntegrationTest); aquí solo importa el contrato del controlador.
+@AutoConfigureMockMvc(addFilters = false)
 class AyudaControllerTest {
 
     @Autowired

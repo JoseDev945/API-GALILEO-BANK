@@ -52,10 +52,10 @@ class TrazabilidadTest {
     @Autowired
     private Environment environment;
 
-    /** Endpoint solo para pruebas: devuelve el trace-id que ve el código durante la petición. */
+    /** Endpoint solo para pruebas (bajo una ruta pública, así no exige token): devuelve el trace-id que ve el código durante la petición. */
     @RestController
     static class EndpointDeSonda {
-        @GetMapping("/test/sonda")
+        @GetMapping("/api/v1/ayuda/sonda")
         String sonda() {
             return MDC.get("traceId");
         }
@@ -79,7 +79,7 @@ class TrazabilidadTest {
     void laPeticionContinuaLaTrazaQueEnviaElCliente() {
         // Si el front o un gateway ya abrió una traza, la API debe unirse a ella (mismo trace-id)
         // para que se vea el recorrido completo de punta a punta.
-        String traceId = cliente().get().uri("/test/sonda").header("traceparent", TRACEPARENT)
+        String traceId = cliente().get().uri("/api/v1/ayuda/sonda").header("traceparent", TRACEPARENT)
                 .retrieve().body(String.class);
 
         assertThat(traceId).isEqualTo(TRACE_ID);
@@ -87,7 +87,7 @@ class TrazabilidadTest {
 
     @Test
     void sinTraceparentLaApiAbreUnaTrazaNueva() {
-        String traceId = cliente().get().uri("/test/sonda").retrieve().body(String.class);
+        String traceId = cliente().get().uri("/api/v1/ayuda/sonda").retrieve().body(String.class);
 
         assertThat(traceId).matches("[0-9a-f]{32}").isNotEqualTo(TRACE_ID);
     }
