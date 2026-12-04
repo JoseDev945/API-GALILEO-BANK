@@ -28,6 +28,15 @@ class InMemoryRepositoriesTest {
     }
 
     @Test
+    void buscaUnaCuentaPorNombreDeUsuario() {
+        User guardada = User.register(UUID.randomUUID(), "ana.morales", "hash", personal(), contact(), NOW);
+        users.save(guardada);
+
+        assertThat(users.findByUsername("ana.morales")).contains(guardada);
+        assertThat(users.findByUsername("otro")).isEmpty();
+    }
+
+    @Test
     void noEncuentraLoQueNoSeGuardo() {
         users.save(User.register(UUID.randomUUID(), "ana.morales", "hash", personal(), contact(), NOW));
 

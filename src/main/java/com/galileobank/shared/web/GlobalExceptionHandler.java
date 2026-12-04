@@ -3,6 +3,8 @@ package com.galileobank.shared.web;
 import com.galileobank.shared.domain.BusinessRuleException;
 import com.galileobank.shared.domain.ConflictException;
 import com.galileobank.shared.domain.DomainException;
+import com.galileobank.shared.domain.ForbiddenException;
+import com.galileobank.shared.domain.UnauthorizedException;
 import com.galileobank.shared.domain.NotFoundException;
 import com.galileobank.shared.domain.RateLimitedException;
 import io.micrometer.tracing.Span;
@@ -55,6 +57,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case ConflictException e -> HttpStatus.CONFLICT;
             case BusinessRuleException e -> HttpStatus.UNPROCESSABLE_ENTITY;
             case RateLimitedException e -> HttpStatus.TOO_MANY_REQUESTS;
+            case UnauthorizedException e -> HttpStatus.UNAUTHORIZED;
+            case ForbiddenException e -> HttpStatus.FORBIDDEN;
             default -> HttpStatus.BAD_REQUEST;
         };
         ProblemDetail problem = problem(status, ex.code(), ex.getMessage());

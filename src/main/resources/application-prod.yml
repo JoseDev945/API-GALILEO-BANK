@@ -11,6 +11,11 @@ galileo:
   # Los datos en memoria se pierden al reiniciar: prod exige un adaptador de base de datos real.
   # Mientras no exista, la aplicación NO arranca en prod (falla a propósito, no pierde datos).
   persistence: sqlserver
+  security:
+    jwt:
+      # Obligatoria en prod (Base64, mínimo 32 bytes), inyectada por el gestor de secretos.
+      # Sin ella la app no arranca: nunca se firman tokens con una clave improvisada.
+      secret: ${JWT_SECRET}
 
 # En producción se traza el 10 % de las peticiones por defecto. Se puede ajustar sin
 # recompilar con TRACING_SAMPLING_PROBABILITY. Los errores siguen visibles en logs y métricas.
