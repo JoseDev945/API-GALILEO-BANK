@@ -24,6 +24,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -32,6 +33,8 @@ import org.springframework.test.web.servlet.ResultActions;
 
 /** Prueba de la capa web aislada: el caso de uso está simulado, aquí solo importa el contrato HTTP. */
 @WebMvcTest(AuthController.class)
+// La seguridad se prueba aparte (SeguridadIntegrationTest); aquí solo importa el contrato del controlador.
+@AutoConfigureMockMvc(addFilters = false)
 class AuthControllerTest {
 
     private static final String URL = "/api/v1/auth/registro";
