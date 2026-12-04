@@ -34,4 +34,12 @@ class GalileoBankApiApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("Galileo BANK API"));
     }
+
+    @Test
+    void laDocumentacionIncluyeElEndpointDeRegistro() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/registro'].post.summary").value("Crear una cuenta"))
+                .andExpect(jsonPath("$.paths['/api/v1/auth/registro'].post.responses['409']").exists());
+    }
 }

@@ -1,0 +1,46 @@
+package com.galileobank.identity.infrastructure;
+
+import com.galileobank.identity.application.UserRepository;
+import com.galileobank.identity.domain.Email;
+import com.galileobank.identity.domain.TipoDocumento;
+import com.galileobank.identity.domain.User;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Adaptador de persistencia <b>en memoria</b>, solo para desarrollo y pruebas: los datos se
+ * pierden al reiniciar. Se activa con {@code galileo.persistence=memory} (valor por defecto).
+ *
+ * <p>El adaptador real para SQL Server se añade en su propia tarea, cuando exista el esquema de
+ * base de datos; al ser un puerto, la lógica de negocio no cambia.
+ */
+@Repository
+@ConditionalOnProperty(name = "galileo.persistence", havingValue = "memory", matchIfMissing = true)
+class InMemoryUserRepository implements UserRepository {
+
+    private final Map<UUID, User> users = new ConcurrentHashMap<>();
+
+    @Override
+    public void save(User user) {
+        users.put(user.id(), user);
+    }
+
+    @Override
+    public boolean existsByUsername(String username) {
+        return users.values().stream().anyMatch(u -> u.username().equals(username));
+    }
+
+    @Override
+    public boolean existsByEmail(Email correo) {
+        return users.values().stream().anyMatch(u -> u.contact().correo().equals(correo));
+    }
+
+    @Override
+    public boolean existsByDocument(TipoDocumento tipo, String numeroDocumento) {
+        return users.values().stream().anyMatch(u ->
+                u.personal().tipoDocumento() == tipo && u.personal().numeroDocumento().equals(numeroDocumento));
+    }
+}

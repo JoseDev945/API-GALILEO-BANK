@@ -35,6 +35,28 @@ configura solo con variables de entorno estándar, sin recompilar:
 - Sin `OTEL_EXPORTER_OTLP_ENDPOINT` la API funciona igual, pero intentará exportar a `localhost:4318`
   y registrará avisos de conexión; en desarrollo local es normal.
 
+## Módulo `identity` (registro)
+
+Arquitectura por capas dentro del módulo, con la dependencia siempre hacia adentro
+(`web`/`infrastructure` → `application` → `domain`); una prueba de ArchUnit lo hace cumplir en cada build.
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/v1/auth/registro` | Crea la cuenta (pendiente) y envía un código de 6 dígitos al correo |
+
+Contrato con el front (difiere del borrador del `RegistroDraft` en tres puntos):
+- `fechaNacimiento` en ISO `yyyy-MM-dd` (el front convierte desde `DD/MM/AAAA`).
+- `tipoDocumento`: `CEDULA` | `PASAPORTE`; `sexo`: `FEMENINO` | `MASCULINO`; `estadoCivil`: `SOLTERO` | `CASADO` | `OTRO`.
+- No se envía `clave2`; la confirmación de contraseña se valida en el front.
+
+Reglas: mayor de 18 años (calendario de Panamá), usuario/correo/documento únicos, contraseña de 8 a 64
+caracteres guardada solo como hash BCrypt, código con vigencia de 10 min y espera de 60 s entre reenvíos.
+
+Configuración (`galileo.*`): `mail.mode` = `log` (desarrollo, escribe el código en el log) o `smtp` (real;
+usa `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `MAIL_FROM`).
+`persistence` = `memory` (solo desarrollo). **El perfil `prod` exige `smtp` y `sqlserver`; mientras no exista
+el adaptador de SQL Server la app no arranca en `prod`, a propósito.**
+
 ## Formato de errores
 
 Todo error se devuelve como `application/problem+json` (RFC 9457) con el mismo formato:
