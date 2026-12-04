@@ -21,6 +21,7 @@
 		<!-- Puertas de calidad del pipeline (se ejecutan en `mvnw verify`). -->
 		<jacoco.version>0.8.16</jacoco.version>
 		<enforcer.version>3.7.0</enforcer.version>
+		<archunit.version>1.5.1</archunit.version>
 		<!-- Cobertura mínima de líneas; si baja de aquí el build falla y el PR no se puede fusionar. -->
 		<coverage.minimum>0.80</coverage.minimum>
 	</properties>
@@ -43,6 +44,16 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-opentelemetry</artifactId>
 		</dependency>
+		<!-- Envío de correos (código de verificación). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
+		<!-- Solo el módulo de cifrado (BCrypt); Spring Security completo llega con la tarea de login. -->
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-crypto</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
@@ -52,6 +63,13 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- Reglas de arquitectura ejecutables: hacen fallar el build si se rompe la separación de capas. -->
+		<dependency>
+			<groupId>com.tngtech.archunit</groupId>
+			<artifactId>archunit-junit5</artifactId>
+			<version>${archunit.version}</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>

@@ -2,6 +2,16 @@
 # En un banco no se publica el contrato interno de la API ni una consola interactiva
 # a internet, así que Swagger UI y /v3/api-docs quedan apagados fuera de dev/staging.
 
+# En producción los códigos se envían de verdad por SMTP (nunca al log). Las credenciales
+# llegan por variables de entorno: SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME,
+# SPRING_MAIL_PASSWORD, MAIL_FROM.
+galileo:
+  mail:
+    mode: smtp
+  # Los datos en memoria se pierden al reiniciar: prod exige un adaptador de base de datos real.
+  # Mientras no exista, la aplicación NO arranca en prod (falla a propósito, no pierde datos).
+  persistence: sqlserver
+
 # En producción se traza el 10 % de las peticiones por defecto. Se puede ajustar sin
 # recompilar con TRACING_SAMPLING_PROBABILITY. Los errores siguen visibles en logs y métricas.
 management:

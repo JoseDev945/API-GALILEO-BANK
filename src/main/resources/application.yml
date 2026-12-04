@@ -7,6 +7,20 @@ spring:
   application:
     name: galileo-bank-api
 
+# --- Configuración propia de Galileo BANK -------------------------------------------
+galileo:
+  # Dónde se guardan los datos. "memory" = en memoria (solo desarrollo, se pierde al reiniciar).
+  # El adaptador para SQL Server se añade en su propia tarea; el perfil prod lo exigirá.
+  persistence: memory
+  mail:
+    # "log" escribe el código en el log (solo desarrollo). "smtp" envía correos reales.
+    mode: log
+    from: ${MAIL_FROM:no-reply@galileobank.example}
+  identity:
+    verification:
+      code-ttl: 10m # vida del código de verificación
+      resend-cooldown: 60s # espera mínima entre reenvíos al mismo correo
+
 server:
   port: ${PORT:8080}
   # Cierra las peticiones en vuelo antes de apagar el contenedor (despliegues sin cortes).
