@@ -43,11 +43,31 @@ class InMemoryRepositoriesTest {
         codes.save(VerificationCode.issue(correo, "viejo", NOW, Duration.ofMinutes(10)));
         codes.save(VerificationCode.issue(correo, "nuevo", NOW.plusSeconds(90), Duration.ofMinutes(10)));
 
-        assertThat(codes.find(correo)).get().extracting(VerificationCode::codeHash).isEqualTo("nuevo");
+        assertThat(codes.findByEmail(correo)).get().extracting(VerificationCode::codeHash).isEqualTo("nuevo");
     }
 
     @Test
     void sinCodigoGuardadoNoHayNada() {
-        assertThat(codes.find(new Email("nadie@correo.com"))).isEmpty();
+        assertThat(codes.findByEmail(new Email("nadie@correo.com"))).isEmpty();
+    }
+
+    @Test
+    void eliminarUnCodigoLoDejaSinEfectoYNoFallaSiNoExiste() {
+        Email correo = new Email("ana.morales@correo.com");
+        codes.save(VerificationCode.issue(correo, "hash", NOW, Duration.ofMinutes(10)));
+
+        codes.delete(correo);
+        codes.delete(correo);
+
+        assertThat(codes.findByEmail(correo)).isEmpty();
+    }
+
+    @Test
+    void buscaUnaCuentaPorCorreoSinDistinguirMayusculas() {
+        User guardada = User.register(UUID.randomUUID(), "ana.morales", "hash", personal(), contact(), NOW);
+        users.save(guardada);
+
+        assertThat(users.findByEmail(new Email("ANA.MORALES@correo.com"))).contains(guardada);
+        assertThat(users.findByEmail(new Email("otro@correo.com"))).isEmpty();
     }
 }

@@ -2,6 +2,8 @@ package com.galileobank.identity.domain;
 
 import com.galileobank.shared.domain.BusinessRuleException;
 import com.galileobank.shared.domain.ConflictException;
+import com.galileobank.shared.domain.RateLimitedException;
+import java.time.Duration;
 
 /**
  * Catálogo de errores del módulo de identidad. Centralizar aquí los códigos y mensajes
@@ -26,5 +28,30 @@ public final class IdentityErrors {
 
     public static BusinessRuleException underage() {
         return new BusinessRuleException("MENOR_DE_EDAD", "Debes tener al menos 18 años para abrir una cuenta.");
+    }
+
+    /**
+     * Mensaje deliberadamente igual para "código equivocado", "no hay código pendiente" y
+     * "cuenta ya verificada": así nadie puede averiguar qué correos están registrados.
+     */
+    public static BusinessRuleException invalidCode(int attemptsLeft) {
+        String detail = attemptsLeft > 0
+                ? "El código es incorrecto. Te quedan " + attemptsLeft + " intentos."
+                : "El código es incorrecto.";
+        return new BusinessRuleException("CODIGO_INVALIDO", detail);
+    }
+
+    public static BusinessRuleException expiredCode() {
+        return new BusinessRuleException("CODIGO_EXPIRADO", "El código venció. Solicita uno nuevo.");
+    }
+
+    public static BusinessRuleException lockedCode() {
+        return new BusinessRuleException("CODIGO_BLOQUEADO",
+                "Superaste el número de intentos. Solicita un código nuevo.");
+    }
+
+    public static RateLimitedException resendTooSoon(Duration wait) {
+        return new RateLimitedException("REENVIO_MUY_PRONTO",
+                "Espera " + Math.max(1, wait.toSeconds()) + " segundos antes de pedir otro código.", wait);
     }
 }

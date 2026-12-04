@@ -21,8 +21,13 @@ class InMemoryVerificationCodeRepository implements VerificationCodeRepository {
         codes.put(code.correo(), code); // un solo código vigente por correo: el nuevo reemplaza al viejo
     }
 
-    /** Solo lo usan las pruebas hasta que exista el caso de uso de verificación. */
-    Optional<VerificationCode> find(Email correo) {
+    @Override
+    public Optional<VerificationCode> findByEmail(Email correo) {
         return Optional.ofNullable(codes.get(correo));
+    }
+
+    @Override
+    public void delete(Email correo) {
+        codes.remove(correo);
     }
 }

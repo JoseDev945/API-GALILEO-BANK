@@ -3,6 +3,7 @@ package com.galileobank.identity.application;
 import com.galileobank.identity.domain.Email;
 import com.galileobank.identity.domain.TipoDocumento;
 import com.galileobank.identity.domain.User;
+import java.util.Optional;
 
 /**
  * Puerto de salida: cómo el módulo guarda y consulta cuentas. La capa de aplicación solo
@@ -10,7 +11,10 @@ import com.galileobank.identity.domain.User;
  */
 public interface UserRepository {
 
+    /** Crea la cuenta o, si ya existe (mismo id), la reemplaza con el estado nuevo. */
     void save(User user);
+
+    Optional<User> findByEmail(Email correo);
 
     boolean existsByUsername(String username);
 

@@ -4,6 +4,7 @@ import com.galileobank.shared.domain.BusinessRuleException;
 import com.galileobank.shared.domain.ConflictException;
 import com.galileobank.shared.domain.DomainException;
 import com.galileobank.shared.domain.NotFoundException;
+import com.galileobank.shared.domain.RateLimitedException;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import jakarta.validation.ConstraintViolationException;
@@ -53,9 +54,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case NotFoundException e -> HttpStatus.NOT_FOUND;
             case ConflictException e -> HttpStatus.CONFLICT;
             case BusinessRuleException e -> HttpStatus.UNPROCESSABLE_ENTITY;
+            case RateLimitedException e -> HttpStatus.TOO_MANY_REQUESTS;
             default -> HttpStatus.BAD_REQUEST;
         };
-        return respond(status, ex.code(), ex.getMessage());
+        ProblemDetail problem = problem(status, ex.code(), ex.getMessage());
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(status);
+        if (ex instanceof RateLimitedException limited) {
+            // Cuántos segundos esperar: en la cabecera estándar y también en el cuerpo para el front.
+            long seconds = Math.max(1, limited.retryAfter().toSeconds());
+            problem.setProperty("retryAfterSeconds", seconds);
+            response.header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds));
+        }
+        return response.body(problem);
     }
 
     /** Validación de parámetros sueltos (@RequestParam, @PathVariable con restricciones). */

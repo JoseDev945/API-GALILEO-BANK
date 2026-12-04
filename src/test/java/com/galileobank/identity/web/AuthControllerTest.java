@@ -5,14 +5,22 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.galileobank.identity.application.RegisterUserCommand;
 import com.galileobank.identity.application.RegisterUserUseCase;
-import com.galileobank.identity.application.RegistrationResult;
+import com.galileobank.identity.application.CodeDispatch;
+import com.galileobank.identity.application.ResendVerificationCodeUseCase;
+import com.galileobank.identity.application.VerifyEmailCommand;
+import com.galileobank.identity.application.VerifyEmailUseCase;
+import com.galileobank.identity.IdentityFixtures;
 import com.galileobank.identity.domain.IdentityErrors;
+import com.galileobank.identity.domain.User;
 import io.micrometer.tracing.Tracer;
+import java.time.Duration;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +41,12 @@ class AuthControllerTest {
 
     @MockitoBean
     private RegisterUserUseCase registerUser;
+
+    @MockitoBean
+    private VerifyEmailUseCase verifyEmail;
+
+    @MockitoBean
+    private ResendVerificationCodeUseCase resendCode;
 
     @MockitoBean
     private Tracer tracer; // lo necesita el manejador global de errores
@@ -68,7 +82,7 @@ class AuthControllerTest {
 
     @Test
     void registroValidoDevuelve201ConLosDatosParaLaPantallaDeConfirmacion() throws Exception {
-        when(registerUser.execute(any())).thenReturn(new RegistrationResult("ana•••@correo.com", 600, 60));
+        when(registerUser.execute(any())).thenReturn(new CodeDispatch("ana•••@correo.com", 600, 60));
 
         registrar(cuerpo("x", "x"))
                 .andExpect(status().isCreated())
@@ -79,7 +93,7 @@ class AuthControllerTest {
 
     @Test
     void normalizaUsuarioYCorreoAntesDeLlamarAlCasoDeUso() throws Exception {
-        when(registerUser.execute(any())).thenReturn(new RegistrationResult("ana•••@correo.com", 600, 60));
+        when(registerUser.execute(any())).thenReturn(new CodeDispatch("ana•••@correo.com", 600, 60));
 
         registrar(cuerpo("x", "x")).andExpect(status().isCreated());
 
@@ -152,6 +166,72 @@ class AuthControllerTest {
         registrar(cuerpo("x", "x"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("MENOR_DE_EDAD"));
+    }
+
+    private ResultActions enviar(String url, String json) throws Exception {
+        return mockMvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
+    void verificarConElCodigoCorrectoDevuelve200ConLaCuentaActiva() throws Exception {
+        User activa = User.register(UUID.randomUUID(), "ana.morales", "h", IdentityFixtures.personal(),
+                IdentityFixtures.contact(), IdentityFixtures.NOW).activate();
+        when(verifyEmail.execute(any())).thenReturn(activa);
+
+        enviar("/api/v1/auth/verificar", "{\"correo\":\"Ana.Morales@correo.com\",\"codigo\":\"004821\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usuario").value("ana.morales"))
+                .andExpect(jsonPath("$.estado").value("ACTIVA"));
+
+        ArgumentCaptor<VerifyEmailCommand> comando = ArgumentCaptor.forClass(VerifyEmailCommand.class);
+        verify(verifyEmail).execute(comando.capture());
+        org.assertj.core.api.Assertions.assertThat(comando.getValue().correo().value()).isEqualTo("ana.morales@correo.com");
+        org.assertj.core.api.Assertions.assertThat(comando.getValue().code()).isEqualTo("004821");
+    }
+
+    @Test
+    void verificarConUnCodigoQueNoTiene6DigitosDevuelve400SinLlamarAlCasoDeUso() throws Exception {
+        enviar("/api/v1/auth/verificar", "{\"correo\":\"ana@correo.com\",\"codigo\":\"12ab\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("codigo"));
+
+        verify(verifyEmail, never()).execute(any());
+    }
+
+    @Test
+    void verificarConUnCodigoIncorrectoDevuelve422ConLosIntentosRestantes() throws Exception {
+        when(verifyEmail.execute(any())).thenThrow(IdentityErrors.invalidCode(2));
+
+        enviar("/api/v1/auth/verificar", "{\"correo\":\"ana@correo.com\",\"codigo\":\"000000\"}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("CODIGO_INVALIDO"));
+    }
+
+    @Test
+    void reenviarDevuelve200ConLosTiemposParaLaPantalla() throws Exception {
+        when(resendCode.execute(any())).thenReturn(new CodeDispatch("ana•••@correo.com", 600, 60));
+
+        enviar("/api/v1/auth/reenviar-codigo", "{\"correo\":\"ana.morales@correo.com\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correoOculto").value("ana•••@correo.com"))
+                .andExpect(jsonPath("$.reenvioEnSegundos").value(60));
+    }
+
+    @Test
+    void reenviarDemasiadoProntoDevuelve429ConRetryAfter() throws Exception {
+        when(resendCode.execute(any())).thenThrow(IdentityErrors.resendTooSoon(Duration.ofSeconds(30)));
+
+        enviar("/api/v1/auth/reenviar-codigo", "{\"correo\":\"ana.morales@correo.com\"}")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "30"))
+                .andExpect(jsonPath("$.code").value("REENVIO_MUY_PRONTO"));
+    }
+
+    @Test
+    void reenviarConUnCorreoInvalidoDevuelve400() throws Exception {
+        enviar("/api/v1/auth/reenviar-codigo", "{\"correo\":\"no-es-correo\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("correo"));
     }
 
     @Test

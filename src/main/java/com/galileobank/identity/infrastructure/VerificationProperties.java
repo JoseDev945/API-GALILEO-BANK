@@ -12,9 +12,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("galileo.identity.verification")
 record VerificationProperties(
         @DefaultValue("10m") Duration codeTtl,
-        @DefaultValue("60s") Duration resendCooldown) {
+        @DefaultValue("60s") Duration resendCooldown,
+        @DefaultValue("5") int maxAttempts) {
 
     VerificationPolicy toPolicy() {
-        return new VerificationPolicy(codeTtl, resendCooldown);
+        return new VerificationPolicy(codeTtl, resendCooldown, maxAttempts);
     }
 }

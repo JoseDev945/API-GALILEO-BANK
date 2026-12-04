@@ -2,10 +2,8 @@ package com.galileobank.identity.application;
 
 import com.galileobank.identity.domain.IdentityErrors;
 import com.galileobank.identity.domain.User;
-import com.galileobank.identity.domain.VerificationCode;
 import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
-import java.time.Instant;
 
 /**
  * Caso de uso: registrar una cuenta nueva y enviar el código para confirmar el correo.
@@ -14,7 +12,7 @@ import java.time.Instant;
  * <ol>
  *   <li>Rechazar duplicados (usuario, correo, documento) <i>antes</i> de gastar tiempo en cifrar.</li>
  *   <li>Crear la cuenta como pendiente: no puede iniciar sesión hasta confirmar el correo.</li>
- *   <li>Generar el código, guardar solo su hash y enviarlo por correo.</li>
+ *   <li>Emitir y enviar el código de verificación.</li>
  * </ol>
  *
  * <p>NOTA para la implementación con base de datos: los pasos de guardado deben ir en una sola
@@ -23,48 +21,29 @@ import java.time.Instant;
 public class RegisterUserUseCase {
 
     private final UserRepository users;
-    private final VerificationCodeRepository codes;
-    private final VerificationEmailSender emailSender;
     private final SecretHasher hasher;
-    private final CodeGenerator codeGenerator;
     private final IdGenerator ids;
     private final Clock clock;
-    private final VerificationPolicy policy;
+    private final VerificationCodeIssuer codeIssuer;
 
     public RegisterUserUseCase(
-            UserRepository users,
-            VerificationCodeRepository codes,
-            VerificationEmailSender emailSender,
-            SecretHasher hasher,
-            CodeGenerator codeGenerator,
-            IdGenerator ids,
-            Clock clock,
-            VerificationPolicy policy) {
+            UserRepository users, SecretHasher hasher, IdGenerator ids, Clock clock, VerificationCodeIssuer codeIssuer) {
         this.users = users;
-        this.codes = codes;
-        this.emailSender = emailSender;
         this.hasher = hasher;
-        this.codeGenerator = codeGenerator;
         this.ids = ids;
         this.clock = clock;
-        this.policy = policy;
+        this.codeIssuer = codeIssuer;
     }
 
-    public RegistrationResult execute(RegisterUserCommand command) {
+    public CodeDispatch execute(RegisterUserCommand command) {
         rejectDuplicates(command);
 
-        Instant now = clock.instant();
         User user = User.register(
                 ids.next(), command.username(), hasher.hash(command.password()),
-                command.personal(), command.contact(), now);
+                command.personal(), command.contact(), clock.instant());
         users.save(user);
 
-        sendVerificationCode(user, now);
-
-        return new RegistrationResult(
-                user.contact().correo().masked(),
-                policy.codeTtl().toSeconds(),
-                policy.resendCooldown().toSeconds());
+        return codeIssuer.issue(user.contact().correo());
     }
 
     private void rejectDuplicates(RegisterUserCommand command) {
@@ -77,11 +56,5 @@ public class RegisterUserUseCase {
         if (users.existsByDocument(command.personal().tipoDocumento(), command.personal().numeroDocumento())) {
             throw IdentityErrors.documentTaken();
         }
-    }
-
-    private void sendVerificationCode(User user, Instant now) {
-        String code = codeGenerator.next();
-        codes.save(VerificationCode.issue(user.contact().correo(), hasher.hash(code), now, policy.codeTtl()));
-        emailSender.send(user.contact().correo(), code, policy.codeTtl());
     }
 }
