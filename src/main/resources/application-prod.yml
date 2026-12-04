@@ -1,0 +1,9 @@
+# Perfil de producción (SPRING_PROFILES_ACTIVE=prod).
+# En un banco no se publica el contrato interno de la API ni una consola interactiva
+# a internet, así que Swagger UI y /v3/api-docs quedan apagados fuera de dev/staging.
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

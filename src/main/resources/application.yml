@@ -1,0 +1,32 @@
+# Configuración base de Galileo BANK API.
+# REGLA: aquí no va ningún secreto. Los valores sensibles (conexión a SQL Server,
+# clave JWT, etc.) llegan siempre como variables de entorno inyectadas por el
+# gestor de secretos del contenedor.
+
+spring:
+  application:
+    name: galileo-bank-api
+
+server:
+  port: ${PORT:8080}
+  # Cierra las peticiones en vuelo antes de apagar el contenedor (despliegues sin cortes).
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Solo lo imprescindible para el orquestador (liveness/readiness). Nada más se expone.
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# Documentación OpenAPI: JSON en /v3/api-docs y Swagger UI en /swagger-ui.html.
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
