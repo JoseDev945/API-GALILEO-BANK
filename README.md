@@ -49,6 +49,11 @@ Arquitectura por capas dentro del módulo, con la dependencia siempre hacia aden
 
 Login: usuario inexistente y clave incorrecta dan el mismo `401 CREDENCIALES_INVALIDAS` (y tardan igual, se
 compara contra un hash señuelo). Con la clave correcta pero el correo sin verificar responde `403 CUENTA_NO_VERIFICADA`.
+Límite de intentos: tras `galileo.identity.login.max-attempts` (5) intentos de un mismo usuario dentro de
+`galileo.identity.login.window` (15 min) el siguiente recibe `429 DEMASIADOS_INTENTOS_LOGIN` con cabecera
+`Retry-After` (segundos) hasta que la ventana termine, aunque la clave sea correcta. El conteo no depende de que
+el usuario exista (un usuario inventado se bloquea igual) y un inicio de sesión correcto lo reinicia. El contador
+es en memoria (por instancia); el límite por IP corresponde a la puerta de entrada (proxy/WAF).
 El JWT lleva solo el id de la cuenta (`sub`), emisor y vencimiento; no lleva datos personales.
 Configuración: `JWT_SECRET` (Base64, mínimo 32 bytes; **obligatoria en `prod`**, en desarrollo se genera una
 aleatoria al arrancar) y `galileo.security.jwt.access-ttl` (1 h por defecto). Aún no hay refresh token.

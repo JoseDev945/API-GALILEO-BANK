@@ -33,6 +33,16 @@ public final class IdentityErrors {
         return new UnauthorizedException("CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.");
     }
 
+    /**
+     * Demasiados intentos de inicio de sesión para ese usuario. El mensaje es idéntico exista o no el
+     * usuario, para que el bloqueo no sirva para enumerar cuentas.
+     */
+    public static RateLimitedException tooManyLoginAttempts(Duration wait) {
+        return new RateLimitedException("DEMASIADOS_INTENTOS_LOGIN",
+                "Demasiados intentos de inicio de sesión. Espera " + Math.max(1, wait.toSeconds())
+                        + " segundos antes de volver a intentarlo.", wait);
+    }
+
     public static ForbiddenException accountNotVerified() {
         return new ForbiddenException("CUENTA_NO_VERIFICADA", "Debes confirmar tu correo antes de iniciar sesión.");
     }
