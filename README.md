@@ -18,6 +18,32 @@ docker build -t galileo-bank-api .
 Ningún secreto vive en el repositorio. La conexión a SQL Server y la clave JWT se inyectan como
 variables de entorno desde el gestor de secretos.
 
+### Infisical (gestor de secretos)
+
+La API puede traer sus secretos directamente de [Infisical](https://infisical.com) al arrancar. Es **opcional**:
+sin `INFISICAL_ENABLED=true` no hace ninguna llamada de red (desarrollo y pruebas no lo necesitan).
+Se autentica con una *identidad de máquina* (Universal Auth); esas dos credenciales son lo único que se inyecta
+al contenedor, y todo lo demás (`JWT_SECRET`, `SPRING_MAIL_*`, conexión a SQL Server…) vive en Infisical.
+
+| Variable | Para qué |
+|---|---|
+| `INFISICAL_ENABLED` | `true` para activar la carga de secretos (por defecto `false`) |
+| `INFISICAL_URL` | Instancia de Infisical. Por defecto `https://us.infisical.com`; EU: `https://eu.infisical.com`; o la propia si está autoalojada. Solo HTTPS (HTTP únicamente en `localhost`) |
+| `INFISICAL_CLIENT_ID` / `INFISICAL_CLIENT_SECRET` | Credenciales de la identidad de máquina (Universal Auth) |
+| `INFISICAL_PROJECT_ID` | Id del proyecto en Infisical |
+| `INFISICAL_ENVIRONMENT` | Slug del ambiente (`dev`, `staging`, `prod`) |
+| `INFISICAL_SECRET_PATH` | Carpeta de la que se leen los secretos. Por defecto `/` (sin recursión ni imports) |
+
+- Cada secreto se expone **con su mismo nombre como si fuera una variable de entorno**: crear `JWT_SECRET` o
+  `SPRING_MAIL_HOST` en Infisical equivale a definirlos en el contenedor, sin cambiar nada más de la API.
+- Una variable de entorno real **gana** sobre Infisical (sirve para forzar un valor en un despliegue concreto).
+- **Falla cerrado:** si está activado y faltan variables, las credenciales son inválidas o Infisical no responde, la
+  aplicación no arranca (no se levanta con secretos a medias). Los errores nombran la variable o el código HTTP,
+  nunca valores ni el cuerpo de la respuesta; el log solo dice cuántos secretos se cargaron.
+- La identidad de máquina debe tener permiso de **solo lectura** sobre el ambiente y la carpeta indicados.
+- Los secretos se leen una sola vez al arrancar: rotar uno exige reiniciar la instancia.
+- Implementación: `shared.secrets.InfisicalEnvironmentPostProcessor` (usa `GET /api/v4/secrets` de Infisical).
+
 ## Observabilidad (OpenTelemetry)
 
 La API exporta **trazas, métricas y logs** por OTLP a un OpenTelemetry Collector. El destino se
