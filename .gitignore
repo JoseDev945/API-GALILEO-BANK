@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Informes de los agentes de ataque/reparación (no se versionan) ###
+.claude/informes/
