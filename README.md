@@ -66,7 +66,8 @@ Contrato con el front (difiere del borrador del `RegistroDraft` en tres puntos):
 - `tipoDocumento`: `CEDULA` | `PASAPORTE`; `sexo`: `FEMENINO` | `MASCULINO`; `estadoCivil`: `SOLTERO` | `CASADO` | `OTRO`.
 - No se envía `clave2`; la confirmación de contraseña se valida en el front.
 
-Reglas: mayor de 18 años (calendario de Panamá), usuario/correo/documento únicos, contraseña de 8 a 64
+Reglas: mayor de 18 años (calendario de Panamá), usuario/correo/documento únicos (también ante registros
+simultáneos: el alta comprueba y guarda en un solo paso atómico, solo uno de ellos recibe 201 y los demás 409), contraseña de 8 a 64
 caracteres guardada solo como hash BCrypt, código con vigencia de 10 min y espera de 60 s entre reenvíos.
 
 Configuración (`galileo.*`): `mail.mode` = `log` (desarrollo, escribe el código en el log) o `smtp` (real;
