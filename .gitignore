@@ -32,5 +32,5 @@ build/
 ### VS Code ###
 .vscode/
 
-### Informes de los agentes de ataque/reparación (no se versionan) ###
-.claude/informes/
+### Configuración local de Claude Code: agentes e informes (no se versionan) ###
+.claude/
