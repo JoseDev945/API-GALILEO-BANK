@@ -56,10 +56,10 @@ aleatoria al arrancar) y `galileo.security.jwt.access-ttl` (1 h por defecto). A�
 
 Verificación del correo: máximo de 5 intentos fallidos (`galileo.identity.verification.max-attempts`),
 después el código se bloquea y hay que pedir otro. Errores propios (todos con `code` en el problem+json):
-`CODIGO_INVALIDO` (422, indica los intentos restantes), `CODIGO_EXPIRADO` (422), `CODIGO_BLOQUEADO` (422) y
+`CODIGO_INVALIDO` (422, mensaje fijo: no indica los intentos restantes porque delataría qué correos tienen un código pendiente), `CODIGO_EXPIRADO` (422), `CODIGO_BLOQUEADO` (422) y
 `REENVIO_MUY_PRONTO` (429, con cabecera `Retry-After` en segundos). Para no revelar qué correos existen,
-un correo desconocido o ya verificado recibe el mismo `CODIGO_INVALIDO` al verificar y la misma respuesta 200
-(sin envío) al reenviar. Tras verificar, el front debe llamar al inicio de sesión (aún no implementado).
+un correo desconocido o ya verificado recibe el mismo `CODIGO_INVALIDO` (mismo texto y, al compararse contra un
+hash señuelo, mismo tiempo de respuesta) al verificar y la misma respuesta 200 (sin envío) al reenviar. Tras verificar, el front debe llamar al inicio de sesión (aún no implementado).
 
 Contrato con el front (difiere del borrador del `RegistroDraft` en tres puntos):
 - `fechaNacimiento` en ISO `yyyy-MM-dd` (el front convierte desde `DD/MM/AAAA`).

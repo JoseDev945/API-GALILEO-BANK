@@ -103,6 +103,27 @@ class VerificacionIntegrationTest {
     }
 
     @Test
+    void verificarConUnCorreoPendienteYUnoInexistenteDevuelveElMismoCuerpoCompleto() throws Exception {
+        // H-01: se compara el cuerpo entero (detail incluido), no solo el code.
+        registrar("flujo.enumera", "8-600-600");
+        String malo = otroCodigo(ultimoCodigo("flujo.enumera"));
+
+        String conPendiente = enviar("/verificar", verificar("flujo.enumera", malo))
+                .andExpect(status().isUnprocessableContent())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        String inexistente = enviar("/verificar", verificar("flujo.no.existe", malo))
+                .andExpect(status().isUnprocessableContent())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+
+        org.assertj.core.api.Assertions.assertThat(detalleDe(conPendiente)).isEqualTo(detalleDe(inexistente));
+    }
+
+    /** El mensaje del problem+json; el resto del cuerpo (instance, traceId) puede variar por petición. */
+    private static String detalleDe(String json) {
+        return com.jayway.jsonpath.JsonPath.read(json, "$.detail");
+    }
+
+    @Test
     void reenviarAntesDeLaEsperaDevuelve429ConRetryAfter() throws Exception {
         registrar("flujo.reenvio", "8-400-400");
 

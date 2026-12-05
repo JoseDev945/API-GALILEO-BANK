@@ -44,12 +44,11 @@ public final class IdentityErrors {
     /**
      * Mensaje deliberadamente igual para "código equivocado", "no hay código pendiente" y
      * "cuenta ya verificada": así nadie puede averiguar qué correos están registrados.
+     * No lleva el número de intentos restantes: ese dato solo existe cuando el correo tiene un código
+     * pendiente, y mostrarlo delataría qué correos están registrados (hallazgo H-01).
      */
-    public static BusinessRuleException invalidCode(int attemptsLeft) {
-        String detail = attemptsLeft > 0
-                ? "El código es incorrecto. Te quedan " + attemptsLeft + " intentos."
-                : "El código es incorrecto.";
-        return new BusinessRuleException("CODIGO_INVALIDO", detail);
+    public static BusinessRuleException invalidCode() {
+        return new BusinessRuleException("CODIGO_INVALIDO", "El código es incorrecto.");
     }
 
     public static BusinessRuleException expiredCode() {
