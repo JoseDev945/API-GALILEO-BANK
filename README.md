@@ -35,7 +35,7 @@ configura solo con variables de entorno estándar, sin recompilar:
 - Sin `OTEL_EXPORTER_OTLP_ENDPOINT` la API funciona igual, pero intentará exportar a `localhost:4318`
   y registrará avisos de conexión; en desarrollo local es normal.
 
-## Módulo `identity` (registro)
+## Módulo `identity` (registro, acceso y perfil)
 
 Arquitectura por capas dentro del módulo, con la dependencia siempre hacia adentro
 (`web`/`infrastructure` → `application` → `domain`); una prueba de ArchUnit lo hace cumplir en cada build.
@@ -73,6 +73,16 @@ Configuración (`galileo.*`): `mail.mode` = `log` (desarrollo, escribe el códig
 usa `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `MAIL_FROM`).
 `persistence` = `memory` (solo desarrollo). **El perfil `prod` exige `smtp` y `sqlserver`; mientras no exista
 el adaptador de SQL Server la app no arranca en `prod`, a propósito.**
+
+Perfil (requiere token; el cliente sale del `sub` del JWT, nunca de la URL):
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/perfil` | Datos personales y de contacto del cliente (incluye `iniciales` para el avatar y `celular` con código de país) |
+| `PATCH /api/v1/perfil` | Edita `correo`, `codigoPais`, `celular` o `direccion`; solo cambia lo enviado. Un cuerpo vacío es `400`; un correo de otra cuenta es `409 CORREO_YA_REGISTRADO` |
+
+Los datos personales (nombre, documento, nacimiento) no se editan desde la app. Cambiar el correo aún no exige confirmar el
+correo nuevo con un código: mejora pendiente.
 
 ## Módulo `support` (ayuda)
 

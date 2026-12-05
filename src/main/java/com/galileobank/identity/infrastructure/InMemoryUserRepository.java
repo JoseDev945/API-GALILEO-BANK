@@ -30,6 +30,11 @@ class InMemoryUserRepository implements UserRepository {
     }
 
     @Override
+    public Optional<User> findById(UUID id) {
+        return Optional.ofNullable(users.get(id));
+    }
+
+    @Override
     public Optional<User> findByEmail(Email correo) {
         return users.values().stream().filter(u -> u.contact().correo().equals(correo)).findFirst();
     }
