@@ -89,6 +89,16 @@ class SesionControllerTest {
     }
 
     @Test
+    void conDemasiadosIntentosDevuelve429ConRetryAfterYCodigoEstable() throws Exception {
+        when(login.execute(any())).thenThrow(IdentityErrors.tooManyLoginAttempts(java.time.Duration.ofSeconds(90)));
+
+        iniciarSesion("{\"usuario\":\"ana.morales\",\"clave\":\"Contraseña-123\"}")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Retry-After", "90"))
+                .andExpect(jsonPath("$.code").value("DEMASIADOS_INTENTOS_LOGIN"));
+    }
+
+    @Test
     void laRespuestaYElToStringNoExponenElToken() {
         assertThat(TokenResponse.from(new AccessToken("secreto.jwt", 60)).toString()).doesNotContain("secreto.jwt");
         assertThat(new LoginRequest("ana", "Contraseña-123").toString()).doesNotContain("Contraseña-123");
