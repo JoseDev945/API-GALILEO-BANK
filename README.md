@@ -110,6 +110,18 @@ sonda de salud y documentación): se niega por defecto. Esa misma lista decide q
   en cada ambiente se sobrescribe con `GALILEO_SECURITY_CORS_ALLOWED_ORIGINS`, separados por comas).
 - Cabeceras seguras por defecto de Spring Security (`X-Content-Type-Options`, `Cache-Control`, ...).
 
+## Módulo `accounts` (cuentas)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/cuentas` | Productos del cliente autenticado: `id`, `tipo` (`ahorros`, `corriente` o `tarjeta`), `nombre`, `ultimos4`, `saldo`, `esDisponible` (solo tarjeta) |
+
+- Al verificar el correo, `identity` publica `UserActivated` y `accounts` abre la **cuenta de ahorros** (saldo 0; idempotente).
+- El id del cliente sale siempre del token (`AuthenticatedUser.idOf(principal)`), nunca de la URL: nadie puede pedir cuentas ajenas.
+- El número completo (10 dígitos, aleatorio) nunca sale de la API; el cliente solo ve los últimos 4.
+- El saldo total de la pantalla de inicio lo calcula el front sumando lo que no tiene `esDisponible` (una tarjeta es crédito disponible).
+- Cuenta corriente y tarjeta se abrirán con su propio flujo (tarjetas / solicitud de productos).
+
 ## Formato de errores
 
 Todo error se devuelve como `application/problem+json` (RFC 9457) con el mismo formato:
