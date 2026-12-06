@@ -1,0 +1,3 @@
+# Carga de secretos desde Infisical (opcional, se activa con INFISICAL_ENABLED=true).
+org.springframework.boot.EnvironmentPostProcessor=\
+com.galileobank.shared.secrets.InfisicalEnvironmentPostProcessor
