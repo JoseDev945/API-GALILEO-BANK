@@ -63,7 +63,7 @@ class CuentasIntegrationTest {
 
     @Test
     void alVerificarseElClienteTieneSuCuentaDeAhorrosConSaldoCero() throws Exception {
-        String token = abrirSesion("cuentas.ana", "8-600-600");
+        String token = abrirSesion("cuentas.ana", "8-900-900");
 
         mockMvc.perform(get("/api/v1/cuentas").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
