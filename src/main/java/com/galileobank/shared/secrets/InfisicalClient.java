@@ -31,7 +31,10 @@ final class InfisicalClient {
 
     InfisicalClient(InfisicalSettings settings) {
         this.settings = settings;
-        this.http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+        // HTTP/1.1 explícito: por defecto el JDK pide pasar a HTTP/2 con "Upgrade: h2c" en las URL
+        // http:// y algunos Infisical autoalojados (Docker) contestan 405. Solo se hacen dos llamadas
+        // al arrancar, así que HTTP/2 no aporta nada. En https no cambia nada importante.
+        this.http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(TIMEOUT).build();
     }
 
     /**
