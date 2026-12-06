@@ -29,6 +29,9 @@ galileo:
     verification:
       code-ttl: 10m # vida del código de verificación
       resend-cooldown: 60s # espera mínima entre reenvíos al mismo correo
+    login:
+      max-attempts: 5 # intentos de login por usuario dentro de la ventana; el siguiente recibe 429
+      window: 15m # duración de la ventana (y del bloqueo al superar el máximo)
 
 server:
   port: ${PORT:8080}

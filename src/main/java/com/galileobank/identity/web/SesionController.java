@@ -32,13 +32,18 @@ public class SesionController {
             summary = "Iniciar sesión",
             description = """
                     Valida usuario y contraseña y devuelve un token de acceso (JWT). Usuario inexistente y
-                    contraseña incorrecta dan la misma respuesta. La cuenta debe tener el correo verificado.""")
+                    contraseña incorrecta dan la misma respuesta. La cuenta debe tener el correo verificado.
+                    Tras superar el máximo de intentos por usuario se responde 429 hasta que pase la espera.""")
     @ApiResponse(responseCode = "200", description = "Sesión iniciada")
     @ApiResponse(responseCode = "400", description = "Faltan datos (`VALIDACION_FALLIDA`)",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "401", description = "Usuario o contraseña incorrectos (`CREDENCIALES_INVALIDAS`)",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "403", description = "Correo sin verificar (`CUENTA_NO_VERIFICADA`)",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "429",
+            description = "Demasiados intentos para ese usuario (`DEMASIADOS_INTENTOS_LOGIN`); la cabecera "
+                    + "`Retry-After` indica los segundos de espera",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public TokenResponse iniciarSesion(@Valid @RequestBody LoginRequest request) {
         return TokenResponse.from(login.execute(request.toCommand()));

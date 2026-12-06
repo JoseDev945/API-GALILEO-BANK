@@ -9,6 +9,8 @@ import java.time.Duration;
  */
 public class RateLimitedException extends DomainException {
 
+    private static final long serialVersionUID = 1L;
+
     private final Duration retryAfter;
 
     public RateLimitedException(String code, String message, Duration retryAfter) {

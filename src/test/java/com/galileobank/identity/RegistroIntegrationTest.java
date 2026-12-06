@@ -11,6 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.galileobank.identity.application.VerificationEmailSender;
 import com.galileobank.identity.domain.Email;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +46,45 @@ class RegistroIntegrationTest {
 
     @MockitoBean
     private VerificationEmailSender emailSender;
+
+    @Test
+    @SuppressWarnings("resource") // el pool se apaga con shutdownNow() en el finally
+    void diezRegistrosSimultaneosConLosMismosDatosCreanUnaSolaCuentaYEmitenUnSoloCodigo() throws Exception {
+        // H-04: antes 4 de 10 peticiones recibían 201 y quedaban códigos huérfanos.
+        String cuerpo = CUERPO.replace("8-100-100", "8-700-7000")
+                .replace("integracion@correo.com", "race.condition@correo.com")
+                .replace("\"usuario\":\"integracion\"", "\"usuario\":\"race.user\"");
+        int peticiones = 10;
+        ExecutorService pool = Executors.newFixedThreadPool(peticiones);
+        CountDownLatch salida = new CountDownLatch(1);
+        List<Future<Integer>> resultados = new ArrayList<>();
+        try {
+            for (int i = 0; i < peticiones; i++) {
+                resultados.add(pool.submit(() -> {
+                    salida.await();
+                    return mockMvc.perform(post("/api/v1/auth/registro")
+                                    .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                            .andReturn().getResponse().getStatus();
+                }));
+            }
+            salida.countDown();
+            int creadas = 0;
+            int conflictos = 0;
+            for (Future<Integer> f : resultados) {
+                int estado = f.get();
+                if (estado == 201) {
+                    creadas++;
+                } else if (estado == 409) {
+                    conflictos++;
+                }
+            }
+            assertThat(creadas).isEqualTo(1);
+            assertThat(conflictos).isEqualTo(peticiones - 1);
+        } finally {
+            pool.shutdownNow();
+        }
+        verify(emailSender, org.mockito.Mockito.times(1)).send(eq(new Email("race.condition@correo.com")), any(), any());
+    }
 
     @Test
     void registraUnaCuentaYEnviaElCodigoYRechazaElSegundoIntentoDuplicado() throws Exception {
