@@ -158,6 +158,7 @@ class InMemoryRepositoriesTest {
         assertThat(aceptadas).extracting(u -> u.personal().numeroDocumento()).doesNotHaveDuplicates();
     }
 
+    @SuppressWarnings("resource") // el pool se apaga con shutdownNow() en el finally
     private static void ejecutarEnParalelo(int hilos, java.util.function.IntConsumer tarea) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(hilos);
         CountDownLatch salida = new CountDownLatch(1);

@@ -126,6 +126,7 @@ class InMemoryLoginAttemptLimiterTest {
     }
 
     @Test
+    @SuppressWarnings("resource") // el pool se apaga con shutdownNow() en el finally
     void conPeticionesSimultaneasNuncaPasanMasDelMaximo() throws Exception {
         int hilos = 64;
         ExecutorService pool = Executors.newFixedThreadPool(hilos);

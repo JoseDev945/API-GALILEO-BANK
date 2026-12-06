@@ -87,7 +87,8 @@ class InfisicalEnvironmentPostProcessorTest {
 
     @Test
     void siInfisicalFallaLaAplicacionNoArranca() throws IOException {
-        try (FakeInfisicalServer infisical = new FakeInfisicalServer().loginResponde(401, "{}")) {
+        try (FakeInfisicalServer infisical = new FakeInfisicalServer()) {
+            infisical.loginResponde(401, "{}");
             StandardEnvironment env = entorno(infisical.url(), Map.of());
 
             assertThatThrownBy(() -> postProcessor.postProcessEnvironment(env, null))

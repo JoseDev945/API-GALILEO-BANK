@@ -30,16 +30,16 @@ class InfisicalClientTest {
 
     @Test
     void ignoraSecretosSinNombre() throws IOException {
-        try (FakeInfisicalServer infisical = new FakeInfisicalServer()
-                .secretosResponde(200, "{\"secrets\":[{\"secretKey\":\"\",\"secretValue\":\"x\"}]}")) {
+        try (FakeInfisicalServer infisical = new FakeInfisicalServer()) {
+            infisical.secretosResponde(200, "{\"secrets\":[{\"secretKey\":\"\",\"secretValue\":\"x\"}]}");
             assertThat(new InfisicalClient(settings(infisical.url())).fetchSecrets()).isEmpty();
         }
     }
 
     @Test
     void credencialesInvalidasFallanSinFiltrarElCuerpoDeLaRespuesta() throws IOException {
-        try (FakeInfisicalServer infisical = new FakeInfisicalServer()
-                .loginResponde(401, "{\"message\":\"clientSecret=super-secreto invalido\"}")) {
+        try (FakeInfisicalServer infisical = new FakeInfisicalServer()) {
+            infisical.loginResponde(401, "{\"message\":\"clientSecret=super-secreto invalido\"}");
             assertThatThrownBy(() -> new InfisicalClient(settings(infisical.url())).fetchSecrets())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("HTTP 401")
@@ -49,7 +49,8 @@ class InfisicalClientTest {
 
     @Test
     void siInfisicalNiegaLaLecturaDeSecretosFallaConElCodigoHttp() throws IOException {
-        try (FakeInfisicalServer infisical = new FakeInfisicalServer().secretosResponde(403, "{}")) {
+        try (FakeInfisicalServer infisical = new FakeInfisicalServer()) {
+            infisical.secretosResponde(403, "{}");
             assertThatThrownBy(() -> new InfisicalClient(settings(infisical.url())).fetchSecrets())
                     .hasMessageContaining("HTTP 403")
                     .hasMessageContaining("leer los secretos");
@@ -58,7 +59,8 @@ class InfisicalClientTest {
 
     @Test
     void siElLoginNoTraeTokenFalla() throws IOException {
-        try (FakeInfisicalServer infisical = new FakeInfisicalServer().loginResponde(200, "{}")) {
+        try (FakeInfisicalServer infisical = new FakeInfisicalServer()) {
+            infisical.loginResponde(200, "{}");
             assertThatThrownBy(() -> new InfisicalClient(settings(infisical.url())).fetchSecrets())
                     .hasMessageContaining("token de acceso");
         }
