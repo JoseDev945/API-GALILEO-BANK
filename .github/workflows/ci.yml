@@ -1,0 +1,90 @@
+# Pipeline de Integración Continua (CI) de Galileo BANK.
+#
+# Se ejecuta en cada PR hacia develop / staging / main y en cada push a esas ramas.
+# Todos los jobs son OBLIGATORIOS: en GitHub se marcan como "required status checks"
+# de las ramas protegidas, así que un PR con cualquier job en rojo no se puede fusionar.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, staging, main]
+  push:
+    branches: [develop, staging, main]
+
+# Cancela ejecuciones viejas del mismo PR cuando llega un push nuevo (ahorra minutos).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Principio de mínimo privilegio: el token solo puede leer el código.
+permissions:
+  contents: read
+
+jobs:
+  # 1) Compila, corre las pruebas unitarias y exige la cobertura mínima (JaCoCo >= 80 %).
+  #    `verify` también aplica las reglas del Maven Enforcer.
+  build-test:
+    name: Compilar y probar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Verificar (pruebas + cobertura + reglas)
+        run: ./mvnw -B verify
+      - name: Guardar informe de cobertura
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: informe-cobertura
+          path: target/site/jacoco/
+          retention-days: 7
+
+  # 2) Busca secretos (claves, tokens, contraseñas) en todo el historial del repositorio.
+  secretos:
+    name: Escaneo de secretos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # historial completo: un secreto borrado después sigue estando en commits viejos
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 3) Revisa las dependencias NUEVAS de un PR contra la base de vulnerabilidades de GitHub.
+  dependencias:
+    name: Revisión de dependencias
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+
+  # 4) Construye la imagen Docker y la escanea. No se publica aquí: eso es trabajo del CD.
+  imagen:
+    name: Imagen Docker y escaneo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Construir imagen (sin publicar)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: galileo-bank-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Escanear vulnerabilidades (falla con HIGH o CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: galileo-bank-api:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true # solo falla por vulnerabilidades que ya tienen parche disponible
+          exit-code: "1"
