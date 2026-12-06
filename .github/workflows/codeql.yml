@@ -1,0 +1,36 @@
+# Análisis estático de seguridad (SAST) con CodeQL: busca inyecciones, uso inseguro de
+# criptografía, fugas de datos, etc. directamente en el código Java.
+name: CodeQL
+
+on:
+  pull_request:
+    branches: [develop, staging, main]
+  push:
+    branches: [develop, staging, main]
+  schedule:
+    - cron: "0 6 * * 1" # cada lunes: detecta patrones nuevos aunque el código no haya cambiado
+
+permissions:
+  contents: read
+
+jobs:
+  analizar:
+    name: Análisis CodeQL (Java)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # necesario para publicar los hallazgos en la pestaña Security
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: java-kotlin
+          build-mode: manual
+      - name: Compilar para el análisis
+        run: ./mvnw -B -DskipTests package
+      - uses: github/codeql-action/analyze@v4

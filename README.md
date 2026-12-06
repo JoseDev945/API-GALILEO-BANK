@@ -1,0 +1,186 @@
+# Galileo BANK API
+
+API REST (Java 21 + Spring Boot) de la banca móvil Galileo BANK. Monolito modular preparado para evolucionar a microservicios.
+
+## Ejecutar
+
+```powershell
+.\mvnw.cmd spring-boot:run      # desarrollo
+.\mvnw.cmd test                 # pruebas unitarias
+docker build -t galileo-bank-api .
+```
+
+- Salud: `GET /actuator/health`
+- Documentación OpenAPI (solo fuera de `prod`): `/swagger-ui.html` y `/v3/api-docs`
+
+## Configuración y secretos
+
+Ningún secreto vive en el repositorio. La conexión a SQL Server y la clave JWT se inyectan como
+variables de entorno desde el gestor de secretos.
+
+### Infisical (gestor de secretos)
+
+La API puede traer sus secretos directamente de [Infisical](https://infisical.com) al arrancar. Es **opcional**:
+sin `INFISICAL_ENABLED=true` no hace ninguna llamada de red (desarrollo y pruebas no lo necesitan).
+Se autentica con una *identidad de máquina* (Universal Auth); esas dos credenciales son lo único que se inyecta
+al contenedor, y todo lo demás (`JWT_SECRET`, `SPRING_MAIL_*`, conexión a SQL Server…) vive en Infisical.
+
+| Variable | Para qué |
+|---|---|
+| `INFISICAL_ENABLED` | `true` para activar la carga de secretos (por defecto `false`) |
+| `INFISICAL_URL` | Instancia de Infisical. Por defecto `https://us.infisical.com`; EU: `https://eu.infisical.com`; o la propia si está autoalojada. Solo HTTPS (HTTP únicamente en `localhost`) |
+| `INFISICAL_CLIENT_ID` / `INFISICAL_CLIENT_SECRET` | Credenciales de la identidad de máquina (Universal Auth) |
+| `INFISICAL_PROJECT_ID` | Id del proyecto en Infisical |
+| `INFISICAL_ENVIRONMENT` | Slug del ambiente (`dev`, `staging`, `prod`) |
+| `INFISICAL_SECRET_PATH` | Carpeta de la que se leen los secretos. Por defecto `/` (sin recursión ni imports) |
+
+- Cada secreto se expone **con su mismo nombre como si fuera una variable de entorno**: crear `JWT_SECRET` o
+  `SPRING_MAIL_HOST` en Infisical equivale a definirlos en el contenedor, sin cambiar nada más de la API.
+- Una variable de entorno real **gana** sobre Infisical (sirve para forzar un valor en un despliegue concreto).
+- **Falla cerrado:** si está activado y faltan variables, las credenciales son inválidas o Infisical no responde, la
+  aplicación no arranca (no se levanta con secretos a medias). Los errores nombran la variable o el código HTTP,
+  nunca valores ni el cuerpo de la respuesta; el log solo dice cuántos secretos se cargaron.
+- La identidad de máquina debe tener permiso de **solo lectura** sobre el ambiente y la carpeta indicados.
+- Los secretos se leen una sola vez al arrancar: rotar uno exige reiniciar la instancia.
+- Implementación: `shared.secrets.InfisicalEnvironmentPostProcessor` (usa `GET /api/v4/secrets` de Infisical).
+
+## Observabilidad (OpenTelemetry)
+
+La API exporta **trazas, métricas y logs** por OTLP a un OpenTelemetry Collector. El destino se
+configura solo con variables de entorno estándar, sin recompilar:
+
+| Variable | Para qué |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | URL del collector, p. ej. `http://otel-collector:4318` |
+| `OTEL_EXPORTER_OTLP_HEADERS` | Cabeceras de autenticación del backend (si las pide) |
+| `DEPLOY_ENV` | Ambiente que aparece en los datos (`local`, `staging`, `prod`) |
+| `TRACING_SAMPLING_PROBABILITY` | Fracción de peticiones trazadas (0.0–1.0). Por defecto 1.0, y 0.1 en `prod` |
+
+- Cada petición continúa la traza que traiga el cliente (cabecera W3C `traceparent`) y su `traceId`
+  aparece en cada línea de log, así que un error en logs se encuentra directo en la traza.
+- Sin `OTEL_EXPORTER_OTLP_ENDPOINT` la API funciona igual, pero intentará exportar a `localhost:4318`
+  y registrará avisos de conexión; en desarrollo local es normal.
+
+## Módulo `identity` (registro)
+
+Arquitectura por capas dentro del módulo, con la dependencia siempre hacia adentro
+(`web`/`infrastructure` → `application` → `domain`); una prueba de ArchUnit lo hace cumplir en cada build.
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/v1/auth/registro` | Crea la cuenta (pendiente) y envía un código de 6 dígitos al correo |
+| `POST /api/v1/auth/verificar` | Valida el código `{correo, codigo}` y activa la cuenta |
+| `POST /api/v1/auth/reenviar-codigo` | Envía un código nuevo `{correo}` (invalida el anterior) |
+| `POST /api/v1/auth/login` | `{usuario, clave}` → `{token, tipo: "Bearer", expiraEnSegundos}` (JWT HS256) |
+
+Login: usuario inexistente y clave incorrecta dan el mismo `401 CREDENCIALES_INVALIDAS` (y tardan igual, se
+compara contra un hash señuelo). Con la clave correcta pero el correo sin verificar responde `403 CUENTA_NO_VERIFICADA`.
+Límite de intentos: tras `galileo.identity.login.max-attempts` (5) intentos de un mismo usuario dentro de
+`galileo.identity.login.window` (15 min) el siguiente recibe `429 DEMASIADOS_INTENTOS_LOGIN` con cabecera
+`Retry-After` (segundos) hasta que la ventana termine, aunque la clave sea correcta. El conteo no depende de que
+el usuario exista (un usuario inventado se bloquea igual) y un inicio de sesión correcto lo reinicia. El contador
+es en memoria (por instancia); el límite por IP corresponde a la puerta de entrada (proxy/WAF).
+El JWT lleva solo el id de la cuenta (`sub`), emisor y vencimiento; no lleva datos personales.
+Configuración: `JWT_SECRET` (Base64, mínimo 32 bytes; **obligatoria en `prod`**, en desarrollo se genera una
+aleatoria al arrancar) y `galileo.security.jwt.access-ttl` (1 h por defecto). Aún no hay refresh token.
+
+
+Verificación del correo: máximo de 5 intentos fallidos (`galileo.identity.verification.max-attempts`),
+después el código se bloquea y hay que pedir otro. Errores propios (todos con `code` en el problem+json):
+`CODIGO_INVALIDO` (422, mensaje fijo: no indica los intentos restantes porque delataría qué correos tienen un código pendiente), `CODIGO_EXPIRADO` (422), `CODIGO_BLOQUEADO` (422) y
+`REENVIO_MUY_PRONTO` (429, con cabecera `Retry-After` en segundos). Para no revelar qué correos existen,
+un correo desconocido o ya verificado recibe el mismo `CODIGO_INVALIDO` (mismo texto y, al compararse contra un
+hash señuelo, mismo tiempo de respuesta) al verificar y la misma respuesta 200 (sin envío) al reenviar. Tras verificar, el front debe llamar al inicio de sesión (aún no implementado).
+
+Contrato con el front (difiere del borrador del `RegistroDraft` en tres puntos):
+- `fechaNacimiento` en ISO `yyyy-MM-dd` (el front convierte desde `DD/MM/AAAA`).
+- `tipoDocumento`: `CEDULA` | `PASAPORTE`; `sexo`: `FEMENINO` | `MASCULINO`; `estadoCivil`: `SOLTERO` | `CASADO` | `OTRO`.
+- No se envía `clave2`; la confirmación de contraseña se valida en el front.
+
+Reglas: mayor de 18 años (calendario de Panamá), usuario/correo/documento únicos (también ante registros
+simultáneos: el alta comprueba y guarda en un solo paso atómico, solo uno de ellos recibe 201 y los demás 409), contraseña de 8 a 64
+caracteres guardada solo como hash BCrypt, código con vigencia de 10 min y espera de 60 s entre reenvíos.
+
+Configuración (`galileo.*`): `mail.mode` = `log` (desarrollo, escribe el código en el log) o `smtp` (real;
+usa `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `MAIL_FROM`).
+`persistence` = `memory` (solo desarrollo). **El perfil `prod` exige `smtp` y `sqlserver`; mientras no exista
+el adaptador de SQL Server la app no arranca en `prod`, a propósito.**
+
+## Módulo `support` (ayuda)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/ayuda/faqs` | Preguntas frecuentes (`id`, `categoria`, `pregunta`, `respuesta`) |
+| `GET /api/v1/ubicaciones?lat=&lng=&tipo=` | Sucursales y cajeros. Con `lat`+`lng` calcula `distanciaKm` (haversine, 1 decimal) y ordena por cercanía; `tipo` = `atm` o `sucursal` |
+
+Son contenido de solo lectura. Hoy los catálogos están fijos en el código (datos de ejemplo del prototipo) detrás de
+puertos (`FaqCatalog`, `PlaceCatalog`): cambiarlos por base de datos o un CMS no toca los casos de uso.
+Si se envía solo una coordenada la API responde `422 UBICACION_INCOMPLETA`. Se omite `x`/`y` del front: eran
+posiciones del mapa esquemático que desaparece con un mapa real.
+
+## Eventos entre módulos
+
+Los módulos no se llaman entre sí: publican eventos (`shared.domain.DomainEvent`, nombrados en pasado y sin datos
+sensibles) mediante el puerto `EventPublisher`. Hoy viajan por el bus de eventos de Spring dentro del mismo proceso;
+si un módulo pasa a ser microservicio, solo cambia el adaptador (cola de mensajes). El contrato público de cada módulo
+vive en su paquete `events` (p. ej. `identity.events.UserActivated`, que dispara la apertura de la cuenta de ahorros).
+Con base de datos habrá que publicar después de confirmar la transacción.
+
+## Seguridad de la API
+
+Todo endpoint exige `Authorization: Bearer <jwt>` **salvo** la lista de `PublicPaths` (auth, ayuda, ubicaciones,
+sonda de salud y documentación): se niega por defecto. Esa misma lista decide qué endpoints muestran candado en Swagger.
+- Sin sesión en el servidor y sin cookies. CSRF sigue activo y se exime solo en rutas públicas y en peticiones con token Bearer (la credencial va en la cabecera, que el navegador no añade solo).
+- 401 `NO_AUTENTICADO` (con `WWW-Authenticate: Bearer`) y 403 `ACCESO_DENEGADO` usan el mismo `problem+json` con `traceId`.
+- CORS solo para `galileo.security.cors.allowed-origins` (por defecto los orígenes de Ionic/Capacitor en local;
+  en cada ambiente se sobrescribe con `GALILEO_SECURITY_CORS_ALLOWED_ORIGINS`, separados por comas).
+- Cabeceras seguras por defecto de Spring Security (`X-Content-Type-Options`, `Cache-Control`, ...).
+
+## Formato de errores
+
+Todo error se devuelve como `application/problem+json` (RFC 9457) con el mismo formato:
+
+```json
+{
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "No tienes saldo suficiente.",
+  "code": "SALDO_INSUFICIENTE",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+| Situación | HTTP | `code` |
+|---|---|---|
+| Regla de negocio violada | 422 | definido por la regla (`SALDO_INSUFICIENTE`…) |
+| Recurso inexistente | 404 | definido por el módulo |
+| Conflicto con el estado actual | 409 | definido por el módulo |
+| Datos inválidos | 400 | `VALIDACION_FALLIDA` (+ lista `errors` por campo) |
+| JSON mal formado, método no permitido… | 4xx | `PETICION_INVALIDA` |
+| Error inesperado | 500 | `ERROR_INTERNO` (sin detalles internos) |
+
+El front debe decidir por `code`, no por el texto. `traceId` permite a soporte encontrar la traza y los logs.
+
+## Núcleo compartido (`shared`)
+
+- `Money`: dinero en USD con `BigDecimal` y 2 decimales; rechaza más decimales en vez de redondear.
+- `DomainException` y subtipos: errores de negocio sin dependencia de HTTP.
+- `IdGenerator` / `UuidV7Generator`: ids UUID v7 (ordenables por hora). En SQL Server guardarlos como
+  `BINARY(16)` o `CHAR(36)`; `UNIQUEIDENTIFIER` ordena distinto y perdería la ventaja.
+- `Clock` inyectable (UTC) para que las reglas con fechas sean testeables.
+
+## Pipeline (GitHub Actions)
+
+| Workflow | Cuándo | Qué exige |
+|---|---|---|
+| `ci.yml` | PR y push a `develop`, `staging`, `main` | `mvnw verify` (pruebas + cobertura ≥ 80 % + reglas Enforcer), escaneo de secretos (gitleaks), revisión de dependencias, build de la imagen y escaneo Trivy (HIGH/CRITICAL) |
+| `codeql.yml` | PR, push y semanal | Análisis estático de seguridad del código Java |
+| `cd.yml` | push a `staging` y `main` | Publica la imagen en `ghcr.io`; `main` usa el environment `production` con aprobación manual |
+
+Para que sea estricto hay que activar en GitHub (*Settings → Branches*) la protección de `develop`, `staging` y `main`:
+PR obligatorio, checks de `ci.yml` y `codeql.yml` como requeridos y sin push directo.
+
+## Flujo de ramas
+
+`feature/*` → `develop` → `staging` (QA) → `main` (producción). Cada rama de feature incluye sus
+pruebas unitarias y pasa el pipeline antes de fusionarse.

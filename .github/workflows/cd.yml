@@ -1,0 +1,54 @@
+# Pipeline de Entrega Continua (CD) de Galileo BANK.
+#
+# Publica la imagen Docker en GitHub Container Registry (GHCR) cuando el código llega a:
+#   - staging -> imagen etiquetada "staging" (ambiente de pruebas / QA)
+#   - main    -> imagen etiquetada "prod"    (producción)
+#
+# Cada rama usa un "environment" de GitHub. Para producción se configura en
+# Settings > Environments > production la opción "Required reviewers": el job queda
+# en pausa hasta que una persona lo apruebe (aprobación manual antes de producción).
+#
+# El despliegue en sí (Kubernetes, Azure, VPS, etc.) depende de dónde vivirá el contenedor.
+# Se añade como paso final de cada job cuando se defina ese destino.
+name: CD
+
+on:
+  push:
+    branches: [staging, main]
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    name: Publicar imagen (${{ github.ref_name == 'main' && 'producción' || 'staging' }})
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    permissions:
+      contents: read
+      packages: write # permite subir la imagen a ghcr.io
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Calcular etiquetas de la imagen
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=${{ github.ref_name == 'main' && 'prod' || 'staging' }}
+            type=sha,format=long
+      - name: Construir y publicar
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

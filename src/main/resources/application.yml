@@ -1,0 +1,81 @@
+# Configuración base de Galileo BANK API.
+# REGLA: aquí no va ningún secreto. Los valores sensibles (conexión a SQL Server,
+# clave JWT, etc.) llegan siempre como variables de entorno inyectadas por el
+# gestor de secretos del contenedor.
+
+spring:
+  application:
+    name: galileo-bank-api
+
+# --- Configuración propia de Galileo BANK -------------------------------------------
+galileo:
+  # Dónde se guardan los datos. "memory" = en memoria (solo desarrollo, se pierde al reiniciar).
+  # El adaptador para SQL Server se añade en su propia tarea; el perfil prod lo exigirá.
+  persistence: memory
+  mail:
+    # "log" escribe el código en el log (solo desarrollo). "smtp" envía correos reales.
+    mode: log
+    from: ${MAIL_FROM:no-reply@galileobank.example}
+  security:
+    cors:
+      # Orígenes de la app Ionic/Capacitor. En cada ambiente se sobrescribe con GALILEO_SECURITY_CORS_ALLOWED_ORIGINS
+      # (lista separada por comas); en prod déjalo solo con los orígenes reales.
+      allowed-origins: http://localhost:8100,http://localhost,capacitor://localhost,ionic://localhost
+    jwt:
+      access-ttl: 1h # vida del token de acceso
+      # secret: llega por JWT_SECRET (Base64, 32+ bytes). Sin ella, en desarrollo se usa una clave aleatoria.
+      secret: ${JWT_SECRET:}
+  identity:
+    verification:
+      code-ttl: 10m # vida del código de verificación
+      resend-cooldown: 60s # espera mínima entre reenvíos al mismo correo
+    login:
+      max-attempts: 5 # intentos de login por usuario dentro de la ventana; el siguiente recibe 429
+      window: 15m # duración de la ventana (y del bloqueo al superar el máximo)
+
+server:
+  port: ${PORT:8080}
+  # Cierra las peticiones en vuelo antes de apagar el contenedor (despliegues sin cortes).
+  shutdown: graceful
+
+management:
+  # --- Observabilidad con OpenTelemetry --------------------------------------------
+  # La API exporta trazas, métricas y logs por OTLP a un OpenTelemetry Collector.
+  # El destino NO se escribe aquí: Spring Boot lee las variables estándar de OTel, p. ej.
+  #   OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+  #   OTEL_EXPORTER_OTLP_HEADERS=...   (si el backend exige autenticación)
+  # Así el mismo contenedor funciona en cualquier ambiente sin recompilar.
+  opentelemetry:
+    resource-attributes:
+      # Identifican quién emitió cada dato; con varios módulos/microservicios
+      # permiten filtrar por servicio y por ambiente en el backend de monitoreo.
+      service.name: ${spring.application.name}
+      service.namespace: galileo-bank
+      deployment.environment.name: ${DEPLOY_ENV:local}
+  tracing:
+    sampling:
+      # Fracción de peticiones que se trazan (0.0 a 1.0). En local se traza todo;
+      # el perfil prod la baja para no saturar el backend (ver application-prod.yml).
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  metrics:
+    distribution:
+      # Histogramas de latencia: permiten calcular p95/p99 en el backend, no solo promedios.
+      percentiles-histogram:
+        http.server.requests: true
+  endpoints:
+    web:
+      exposure:
+        # Solo lo imprescindible para el orquestador (liveness/readiness). Nada más se expone.
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# Documentación OpenAPI: JSON en /v3/api-docs y Swagger UI en /swagger-ui.html.
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method

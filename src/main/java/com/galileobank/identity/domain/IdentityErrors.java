@@ -1,0 +1,77 @@
+package com.galileobank.identity.domain;
+
+import com.galileobank.shared.domain.BusinessRuleException;
+import com.galileobank.shared.domain.ConflictException;
+import com.galileobank.shared.domain.ForbiddenException;
+import com.galileobank.shared.domain.RateLimitedException;
+import com.galileobank.shared.domain.UnauthorizedException;
+import java.time.Duration;
+
+/**
+ * Catálogo de errores del módulo de identidad. Centralizar aquí los códigos y mensajes
+ * evita textos repetidos y deja claro qué {@code code} puede recibir el front.
+ */
+public final class IdentityErrors {
+
+    private IdentityErrors() {
+    }
+
+    public static ConflictException usernameTaken() {
+        return new ConflictException("USUARIO_YA_REGISTRADO", "Ese nombre de usuario ya está en uso.");
+    }
+
+    public static ConflictException emailTaken() {
+        return new ConflictException("CORREO_YA_REGISTRADO", "Ya existe una cuenta con ese correo.");
+    }
+
+    public static ConflictException documentTaken() {
+        return new ConflictException("DOCUMENTO_YA_REGISTRADO", "Ya existe una cuenta con ese documento.");
+    }
+
+    /** Mismo error para usuario inexistente y contraseña incorrecta: no revela qué usuarios existen. */
+    public static UnauthorizedException invalidCredentials() {
+        return new UnauthorizedException("CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.");
+    }
+
+    /**
+     * Demasiados intentos de inicio de sesión para ese usuario. El mensaje es idéntico exista o no el
+     * usuario, para que el bloqueo no sirva para enumerar cuentas.
+     */
+    public static RateLimitedException tooManyLoginAttempts(Duration wait) {
+        return new RateLimitedException("DEMASIADOS_INTENTOS_LOGIN",
+                "Demasiados intentos de inicio de sesión. Espera " + Math.max(1, wait.toSeconds())
+                        + " segundos antes de volver a intentarlo.", wait);
+    }
+
+    public static ForbiddenException accountNotVerified() {
+        return new ForbiddenException("CUENTA_NO_VERIFICADA", "Debes confirmar tu correo antes de iniciar sesión.");
+    }
+
+    public static BusinessRuleException underage() {
+        return new BusinessRuleException("MENOR_DE_EDAD", "Debes tener al menos 18 años para abrir una cuenta.");
+    }
+
+    /**
+     * Mensaje deliberadamente igual para "código equivocado", "no hay código pendiente" y
+     * "cuenta ya verificada": así nadie puede averiguar qué correos están registrados.
+     * No lleva el número de intentos restantes: ese dato solo existe cuando el correo tiene un código
+     * pendiente, y mostrarlo delataría qué correos están registrados (hallazgo H-01).
+     */
+    public static BusinessRuleException invalidCode() {
+        return new BusinessRuleException("CODIGO_INVALIDO", "El código es incorrecto.");
+    }
+
+    public static BusinessRuleException expiredCode() {
+        return new BusinessRuleException("CODIGO_EXPIRADO", "El código venció. Solicita uno nuevo.");
+    }
+
+    public static BusinessRuleException lockedCode() {
+        return new BusinessRuleException("CODIGO_BLOQUEADO",
+                "Superaste el número de intentos. Solicita un código nuevo.");
+    }
+
+    public static RateLimitedException resendTooSoon(Duration wait) {
+        return new RateLimitedException("REENVIO_MUY_PRONTO",
+                "Espera " + Math.max(1, wait.toSeconds()) + " segundos antes de pedir otro código.", wait);
+    }
+}
