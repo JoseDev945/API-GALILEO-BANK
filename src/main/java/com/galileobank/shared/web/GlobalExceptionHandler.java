@@ -55,7 +55,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         HttpStatus status = switch (ex) {
             case NotFoundException e -> HttpStatus.NOT_FOUND;
             case ConflictException e -> HttpStatus.CONFLICT;
-            case BusinessRuleException e -> HttpStatus.UNPROCESSABLE_ENTITY;
+            case BusinessRuleException e -> HttpStatus.UNPROCESSABLE_CONTENT;
             case RateLimitedException e -> HttpStatus.TOO_MANY_REQUESTS;
             case UnauthorizedException e -> HttpStatus.UNAUTHORIZED;
             case ForbiddenException e -> HttpStatus.FORBIDDEN;

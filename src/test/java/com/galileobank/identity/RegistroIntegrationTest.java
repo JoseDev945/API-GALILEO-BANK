@@ -48,6 +48,7 @@ class RegistroIntegrationTest {
     private VerificationEmailSender emailSender;
 
     @Test
+    @SuppressWarnings("resource") // el pool se apaga con shutdownNow() en el finally
     void diezRegistrosSimultaneosConLosMismosDatosCreanUnaSolaCuentaYEmitenUnSoloCodigo() throws Exception {
         // H-04: antes 4 de 10 peticiones recibían 201 y quedaban códigos huérfanos.
         String cuerpo = CUERPO.replace("8-100-100", "8-700-7000")

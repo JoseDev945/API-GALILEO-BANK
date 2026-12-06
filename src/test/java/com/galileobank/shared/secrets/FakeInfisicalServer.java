@@ -32,7 +32,9 @@ final class FakeInfisicalServer implements AutoCloseable {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/api/v1/auth/universal-auth/login", exchange -> {
             llamadas.incrementAndGet();
-            cuerpoLogin.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            try (var entrada = exchange.getRequestBody()) {
+                cuerpoLogin.set(new String(entrada.readAllBytes(), StandardCharsets.UTF_8));
+            }
             responder(exchange, estadoLogin, respuestaLogin);
         });
         server.createContext("/api/v4/secrets", exchange -> {
@@ -44,16 +46,14 @@ final class FakeInfisicalServer implements AutoCloseable {
         server.start();
     }
 
-    FakeInfisicalServer loginResponde(int estado, String cuerpo) {
+    void loginResponde(int estado, String cuerpo) {
         this.estadoLogin = estado;
         this.respuestaLogin = cuerpo;
-        return this;
     }
 
-    FakeInfisicalServer secretosResponde(int estado, String cuerpo) {
+    void secretosResponde(int estado, String cuerpo) {
         this.estadoSecretos = estado;
         this.respuestaSecretos = cuerpo;
-        return this;
     }
 
     String url() {
@@ -65,7 +65,9 @@ final class FakeInfisicalServer implements AutoCloseable {
         byte[] bytes = cuerpo.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.sendResponseHeaders(estado, bytes.length);
-        exchange.getResponseBody().write(bytes);
+        try (var salida = exchange.getResponseBody()) {
+            salida.write(bytes);
+        }
         exchange.close();
     }
 

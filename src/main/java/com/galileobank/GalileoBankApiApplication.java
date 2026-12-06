@@ -14,6 +14,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class GalileoBankApiApplication {
 
+    // El contexto de Spring vive tanto como el proceso y lo cierra su hook de apagado: no es una fuga.
+    @SuppressWarnings("resource")
     public static void main(String[] args) {
         SpringApplication.run(GalileoBankApiApplication.class, args);
     }

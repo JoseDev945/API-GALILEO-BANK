@@ -181,8 +181,10 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void restriccionesDeParametrosSeTraducenA400() {
-        Set<ConstraintViolation<Cuerpo>> violaciones = Validation.buildDefaultValidatorFactory()
-                .getValidator().validate(new Cuerpo(""));
+        Set<ConstraintViolation<Cuerpo>> violaciones;
+        try (var fabrica = Validation.buildDefaultValidatorFactory()) {
+            violaciones = fabrica.getValidator().validate(new Cuerpo(""));
+        }
 
         var respuesta = handler.handleConstraintViolation(new ConstraintViolationException(violaciones));
 
