@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.galileobank.identity.domain.IdentityErrors;
 import com.galileobank.identity.domain.TipoDocumento;
 import com.galileobank.identity.domain.User;
 import com.galileobank.identity.domain.UserStatus;
@@ -68,7 +69,7 @@ class RegisterUserUseCaseTest {
         useCase.execute(command());
 
         ArgumentCaptor<User> guardado = ArgumentCaptor.forClass(User.class);
-        verify(users).save(guardado.capture());
+        verify(users).add(guardado.capture());
         assertThat(guardado.getValue().status()).isEqualTo(UserStatus.PENDING_VERIFICATION);
         assertThat(guardado.getValue().passwordHash()).isEqualTo("hash-clave");
         assertThat(guardado.getValue().id()).isEqualTo(ID);
@@ -134,6 +135,21 @@ class RegisterUserUseCaseTest {
     }
 
     @Test
+    void siOtraPeticionGanaLaCarreraDespuesDeLaComprobacionNoSeEmiteNingunCodigo() {
+        // H-04: la comprobación previa pasó, pero al guardar (atómico) otro registro ya había tomado el dato.
+        when(ids.next()).thenReturn(ID);
+        when(hasher.hash("Contraseña-123")).thenReturn("hash-clave");
+        org.mockito.Mockito.doThrow(IdentityErrors.emailTaken()).when(users).add(any());
+
+        assertThatThrownBy(() -> useCase.execute(command()))
+                .isInstanceOf(ConflictException.class)
+                .extracting("code").isEqualTo("CORREO_YA_REGISTRADO");
+
+        // Sin cuenta guardada no hay código huérfano ni correo enviado.
+        verifyNoInteractions(codes, emailSender);
+    }
+
+    @Test
     void rechazaAUnMenorDeEdadSinEnviarCodigo() {
         when(ids.next()).thenReturn(ID);
         when(hasher.hash(any())).thenReturn("hash");
@@ -144,7 +160,7 @@ class RegisterUserUseCaseTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .extracting("code").isEqualTo("MENOR_DE_EDAD");
 
-        verify(users, never()).save(any());
+        verify(users, never()).add(any());
         verifyNoInteractions(emailSender, codes);
     }
 
@@ -155,7 +171,7 @@ class RegisterUserUseCaseTest {
 
     /** Un rechazo por duplicado no debe dejar rastro: ni cuenta, ni código, ni correo. */
     private void sinEfectos() {
-        verify(users, never()).save(any());
+        verify(users, never()).add(any());
         verifyNoInteractions(codes, emailSender, hasher);
     }
 }

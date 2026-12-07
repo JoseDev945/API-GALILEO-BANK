@@ -202,8 +202,8 @@ class AuthControllerTest {
     }
 
     @Test
-    void verificarConUnCodigoIncorrectoDevuelve422ConLosIntentosRestantes() throws Exception {
-        when(verifyEmail.execute(any())).thenThrow(IdentityErrors.invalidCode(2));
+    void verificarConUnCodigoIncorrectoDevuelve422() throws Exception {
+        when(verifyEmail.execute(any())).thenThrow(IdentityErrors.invalidCode());
 
         enviar("/api/v1/auth/verificar", "{\"correo\":\"ana@correo.com\",\"codigo\":\"000000\"}")
                 .andExpect(status().isUnprocessableContent())

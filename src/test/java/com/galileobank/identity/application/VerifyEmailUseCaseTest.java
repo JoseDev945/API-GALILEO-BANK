@@ -5,8 +5,10 @@ import static com.galileobank.identity.IdentityFixtures.contact;
 import static com.galileobank.identity.IdentityFixtures.personal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +46,8 @@ class VerifyEmailUseCaseTest {
 
     @BeforeEach
     void preparar() {
+        // El constructor calcula un hash señuelo (mismo patrón que LoginUseCase).
+        when(hasher.hash(any())).thenReturn("hash-senuelo");
         useCase = new VerifyEmailUseCase(users, codes, hasher, Clock.fixed(NOW.plusSeconds(30), ZoneOffset.UTC), POLICY, events);
     }
 
@@ -76,13 +80,12 @@ class VerifyEmailUseCaseTest {
     }
 
     @Test
-    void unCodigoIncorrectoSumaUnIntentoYDiceCuantosQuedan() {
+    void unCodigoIncorrectoSumaUnIntento() {
         when(codes.findByEmail(CORREO)).thenReturn(Optional.of(codigoVigente()));
         when(hasher.matches("000000", "hash-codigo")).thenReturn(false);
 
         assertThatThrownBy(() -> useCase.execute(new VerifyEmailCommand(CORREO, "000000")))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("2")
                 .extracting("code").isEqualTo("CODIGO_INVALIDO");
 
         ArgumentCaptor<VerificationCode> guardado = ArgumentCaptor.forClass(VerificationCode.class);
@@ -102,6 +105,47 @@ class VerifyEmailUseCaseTest {
 
         verify(users, never()).save(any());
         verify(events, never()).publish(any()); // sin activación no hay evento
+    }
+
+    @Test
+    void elMensajeDeCodigoIncorrectoEsIdenticoSeaCualSeaElEstadoDelCorreo() {
+        // H-01: ni el texto puede distinguir un correo pendiente de uno inexistente
+        // (antes el pendiente decía "Te quedan N intentos").
+        when(codes.findByEmail(CORREO)).thenReturn(Optional.of(codigoVigente()));
+        when(hasher.matches("000000", "hash-codigo")).thenReturn(false);
+        Throwable conCodigoPendiente = catchThrowable(() -> useCase.execute(new VerifyEmailCommand(CORREO, "000000")));
+
+        Email otro = new Email("no.existe@correo.com");
+        when(codes.findByEmail(otro)).thenReturn(Optional.empty());
+        Throwable sinCodigo = catchThrowable(() -> useCase.execute(new VerifyEmailCommand(otro, "000000")));
+
+        assertThat(conCodigoPendiente).isInstanceOf(BusinessRuleException.class);
+        assertThat(sinCodigo).isInstanceOf(BusinessRuleException.class);
+        assertThat(conCodigoPendiente.getMessage()).isEqualTo(sinCodigo.getMessage());
+        assertThat(conCodigoPendiente.getMessage()).doesNotContainPattern("\\d");
+    }
+
+    @Test
+    void sinCodigoPendienteIgualGastaUnaComparacionContraElHashSenuelo() {
+        // H-02: el camino "correo inexistente" debe costar lo mismo que el de "código incorrecto",
+        // así que se compara una vez contra el hash señuelo.
+        when(codes.findByEmail(CORREO)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> useCase.execute(new VerifyEmailCommand(CORREO, "123456")))
+                .extracting("code").isEqualTo("CODIGO_INVALIDO");
+
+        verify(hasher, times(1)).matches("123456", "hash-senuelo");
+    }
+
+    @Test
+    void conCodigoPendienteIncorrectoTambienHaceUnaSolaComparacion() {
+        when(codes.findByEmail(CORREO)).thenReturn(Optional.of(codigoVigente()));
+        when(hasher.matches("000000", "hash-codigo")).thenReturn(false);
+
+        assertThatThrownBy(() -> useCase.execute(new VerifyEmailCommand(CORREO, "000000")))
+                .extracting("code").isEqualTo("CODIGO_INVALIDO");
+
+        verify(hasher, times(1)).matches(any(), any());
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.galileobank.support.application;
 
 import com.galileobank.support.domain.GeoPoint;
-import com.galileobank.support.domain.Place;
 import com.galileobank.support.domain.PlaceType;
 import java.util.Comparator;
 import java.util.List;

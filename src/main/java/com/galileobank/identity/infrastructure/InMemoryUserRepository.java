@@ -2,6 +2,7 @@ package com.galileobank.identity.infrastructure;
 
 import com.galileobank.identity.application.UserRepository;
 import com.galileobank.identity.domain.Email;
+import com.galileobank.identity.domain.IdentityErrors;
 import com.galileobank.identity.domain.TipoDocumento;
 import com.galileobank.identity.domain.User;
 import java.util.Map;
@@ -23,6 +24,8 @@ import org.springframework.stereotype.Repository;
 class InMemoryUserRepository implements UserRepository {
 
     private final Map<UUID, User> users = new ConcurrentHashMap<>();
+    /** Candado del alta: comprobar y guardar deben ocurrir juntos para que no haya duplicados (H-04). */
+    private final Object registrationLock = new Object();
 
     @Override
     public void save(User user) {
@@ -32,6 +35,22 @@ class InMemoryUserRepository implements UserRepository {
     @Override
     public Optional<User> findById(UUID id) {
         return Optional.ofNullable(users.get(id));
+    }
+
+    @Override
+    public void add(User user) {
+        synchronized (registrationLock) {
+            if (existsByUsername(user.username())) {
+                throw IdentityErrors.usernameTaken();
+            }
+            if (existsByEmail(user.contact().correo())) {
+                throw IdentityErrors.emailTaken();
+            }
+            if (existsByDocument(user.personal().tipoDocumento(), user.personal().numeroDocumento())) {
+                throw IdentityErrors.documentTaken();
+            }
+            users.put(user.id(), user);
+        }
     }
 
     @Override

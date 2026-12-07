@@ -45,6 +45,8 @@ class ProblemSecurityHandlers implements AuthenticationEntryPoint, AccessDeniedH
         write(response, HttpStatus.FORBIDDEN, "ACCESO_DENEGADO", "No tienes permiso para esta operación.");
     }
 
+    // El contenedor de servlets es dueño del Writer de la respuesta y lo cierra al terminar la petición.
+    @SuppressWarnings("resource")
     private void write(HttpServletResponse response, HttpStatus status, String code, String detail) throws IOException {
         StringBuilder json = new StringBuilder("{\"type\":\"about:blank\",\"title\":\"")
                 .append(status.getReasonPhrase()).append("\",\"status\":").append(status.value())

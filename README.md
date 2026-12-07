@@ -18,6 +18,32 @@ docker build -t galileo-bank-api .
 Ningún secreto vive en el repositorio. La conexión a SQL Server y la clave JWT se inyectan como
 variables de entorno desde el gestor de secretos.
 
+### Infisical (gestor de secretos)
+
+La API puede traer sus secretos directamente de [Infisical](https://infisical.com) al arrancar. Es **opcional**:
+sin `INFISICAL_ENABLED=true` no hace ninguna llamada de red (desarrollo y pruebas no lo necesitan).
+Se autentica con una *identidad de máquina* (Universal Auth); esas dos credenciales son lo único que se inyecta
+al contenedor, y todo lo demás (`JWT_SECRET`, `SPRING_MAIL_*`, conexión a SQL Server…) vive en Infisical.
+
+| Variable | Para qué |
+|---|---|
+| `INFISICAL_ENABLED` | `true` para activar la carga de secretos (por defecto `false`) |
+| `INFISICAL_URL` | Instancia de Infisical. Por defecto `https://us.infisical.com`; EU: `https://eu.infisical.com`; o la propia si está autoalojada. Solo HTTPS (HTTP únicamente en `localhost`) |
+| `INFISICAL_CLIENT_ID` / `INFISICAL_CLIENT_SECRET` | Credenciales de la identidad de máquina (Universal Auth) |
+| `INFISICAL_PROJECT_ID` | Id del proyecto en Infisical |
+| `INFISICAL_ENVIRONMENT` | Slug del ambiente (`dev`, `staging`, `prod`) |
+| `INFISICAL_SECRET_PATH` | Carpeta de la que se leen los secretos. Por defecto `/` (sin recursión ni imports) |
+
+- Cada secreto se expone **con su mismo nombre como si fuera una variable de entorno**: crear `JWT_SECRET` o
+  `SPRING_MAIL_HOST` en Infisical equivale a definirlos en el contenedor, sin cambiar nada más de la API.
+- Una variable de entorno real **gana** sobre Infisical (sirve para forzar un valor en un despliegue concreto).
+- **Falla cerrado:** si está activado y faltan variables, las credenciales son inválidas o Infisical no responde, la
+  aplicación no arranca (no se levanta con secretos a medias). Los errores nombran la variable o el código HTTP,
+  nunca valores ni el cuerpo de la respuesta; el log solo dice cuántos secretos se cargaron.
+- La identidad de máquina debe tener permiso de **solo lectura** sobre el ambiente y la carpeta indicados.
+- Los secretos se leen una sola vez al arrancar: rotar uno exige reiniciar la instancia.
+- Implementación: `shared.secrets.InfisicalEnvironmentPostProcessor` (usa `GET /api/v4/secrets` de Infisical).
+
 ## Observabilidad (OpenTelemetry)
 
 La API exporta **trazas, métricas y logs** por OTLP a un OpenTelemetry Collector. El destino se
@@ -49,6 +75,11 @@ Arquitectura por capas dentro del módulo, con la dependencia siempre hacia aden
 
 Login: usuario inexistente y clave incorrecta dan el mismo `401 CREDENCIALES_INVALIDAS` (y tardan igual, se
 compara contra un hash señuelo). Con la clave correcta pero el correo sin verificar responde `403 CUENTA_NO_VERIFICADA`.
+Límite de intentos: tras `galileo.identity.login.max-attempts` (5) intentos de un mismo usuario dentro de
+`galileo.identity.login.window` (15 min) el siguiente recibe `429 DEMASIADOS_INTENTOS_LOGIN` con cabecera
+`Retry-After` (segundos) hasta que la ventana termine, aunque la clave sea correcta. El conteo no depende de que
+el usuario exista (un usuario inventado se bloquea igual) y un inicio de sesión correcto lo reinicia. El contador
+es en memoria (por instancia); el límite por IP corresponde a la puerta de entrada (proxy/WAF).
 El JWT lleva solo el id de la cuenta (`sub`), emisor y vencimiento; no lleva datos personales.
 Configuración: `JWT_SECRET` (Base64, mínimo 32 bytes; **obligatoria en `prod`**, en desarrollo se genera una
 aleatoria al arrancar) y `galileo.security.jwt.access-ttl` (1 h por defecto). Aún no hay refresh token.
@@ -56,17 +87,18 @@ aleatoria al arrancar) y `galileo.security.jwt.access-ttl` (1 h por defecto). A�
 
 Verificación del correo: máximo de 5 intentos fallidos (`galileo.identity.verification.max-attempts`),
 después el código se bloquea y hay que pedir otro. Errores propios (todos con `code` en el problem+json):
-`CODIGO_INVALIDO` (422, indica los intentos restantes), `CODIGO_EXPIRADO` (422), `CODIGO_BLOQUEADO` (422) y
+`CODIGO_INVALIDO` (422, mensaje fijo: no indica los intentos restantes porque delataría qué correos tienen un código pendiente), `CODIGO_EXPIRADO` (422), `CODIGO_BLOQUEADO` (422) y
 `REENVIO_MUY_PRONTO` (429, con cabecera `Retry-After` en segundos). Para no revelar qué correos existen,
-un correo desconocido o ya verificado recibe el mismo `CODIGO_INVALIDO` al verificar y la misma respuesta 200
-(sin envío) al reenviar. Tras verificar, el front debe llamar al inicio de sesión (aún no implementado).
+un correo desconocido o ya verificado recibe el mismo `CODIGO_INVALIDO` (mismo texto y, al compararse contra un
+hash señuelo, mismo tiempo de respuesta) al verificar y la misma respuesta 200 (sin envío) al reenviar. Tras verificar, el front debe llamar al inicio de sesión (aún no implementado).
 
 Contrato con el front (difiere del borrador del `RegistroDraft` en tres puntos):
 - `fechaNacimiento` en ISO `yyyy-MM-dd` (el front convierte desde `DD/MM/AAAA`).
 - `tipoDocumento`: `CEDULA` | `PASAPORTE`; `sexo`: `FEMENINO` | `MASCULINO`; `estadoCivil`: `SOLTERO` | `CASADO` | `OTRO`.
 - No se envía `clave2`; la confirmación de contraseña se valida en el front.
 
-Reglas: mayor de 18 años (calendario de Panamá), usuario/correo/documento únicos, contraseña de 8 a 64
+Reglas: mayor de 18 años (calendario de Panamá), usuario/correo/documento únicos (también ante registros
+simultáneos: el alta comprueba y guarda en un solo paso atómico, solo uno de ellos recibe 201 y los demás 409), contraseña de 8 a 64
 caracteres guardada solo como hash BCrypt, código con vigencia de 10 min y espera de 60 s entre reenvíos.
 
 Configuración (`galileo.*`): `mail.mode` = `log` (desarrollo, escribe el código en el log) o `smtp` (real;
@@ -113,6 +145,18 @@ sonda de salud y documentación): se niega por defecto. Esa misma lista decide q
 - CORS solo para `galileo.security.cors.allowed-origins` (por defecto los orígenes de Ionic/Capacitor en local;
   en cada ambiente se sobrescribe con `GALILEO_SECURITY_CORS_ALLOWED_ORIGINS`, separados por comas).
 - Cabeceras seguras por defecto de Spring Security (`X-Content-Type-Options`, `Cache-Control`, ...).
+
+## Módulo `accounts` (cuentas)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/cuentas` | Productos del cliente autenticado: `id`, `tipo` (`ahorros`, `corriente` o `tarjeta`), `nombre`, `ultimos4`, `saldo`, `esDisponible` (solo tarjeta) |
+
+- Al verificar el correo, `identity` publica `UserActivated` y `accounts` abre la **cuenta de ahorros** (saldo 0; idempotente).
+- El id del cliente sale siempre del token (`AuthenticatedUser.idOf(principal)`), nunca de la URL: nadie puede pedir cuentas ajenas.
+- El número completo (10 dígitos, aleatorio) nunca sale de la API; el cliente solo ve los últimos 4.
+- El saldo total de la pantalla de inicio lo calcula el front sumando lo que no tiene `esDisponible` (una tarjeta es crédito disponible).
+- Cuenta corriente y tarjeta se abrirán con su propio flujo (tarjetas / solicitud de productos).
 
 ## Formato de errores
 

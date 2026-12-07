@@ -38,6 +38,16 @@ public final class IdentityErrors {
         return new NotFoundException("PERFIL_NO_ENCONTRADO", "No encontramos tu perfil.");
     }
 
+    /**
+     * Demasiados intentos de inicio de sesión para ese usuario. El mensaje es idéntico exista o no el
+     * usuario, para que el bloqueo no sirva para enumerar cuentas.
+     */
+    public static RateLimitedException tooManyLoginAttempts(Duration wait) {
+        return new RateLimitedException("DEMASIADOS_INTENTOS_LOGIN",
+                "Demasiados intentos de inicio de sesión. Espera " + Math.max(1, wait.toSeconds())
+                        + " segundos antes de volver a intentarlo.", wait);
+    }
+
     public static ForbiddenException accountNotVerified() {
         return new ForbiddenException("CUENTA_NO_VERIFICADA", "Debes confirmar tu correo antes de iniciar sesión.");
     }
@@ -49,12 +59,11 @@ public final class IdentityErrors {
     /**
      * Mensaje deliberadamente igual para "código equivocado", "no hay código pendiente" y
      * "cuenta ya verificada": así nadie puede averiguar qué correos están registrados.
+     * No lleva el número de intentos restantes: ese dato solo existe cuando el correo tiene un código
+     * pendiente, y mostrarlo delataría qué correos están registrados (hallazgo H-01).
      */
-    public static BusinessRuleException invalidCode(int attemptsLeft) {
-        String detail = attemptsLeft > 0
-                ? "El código es incorrecto. Te quedan " + attemptsLeft + " intentos."
-                : "El código es incorrecto.";
-        return new BusinessRuleException("CODIGO_INVALIDO", detail);
+    public static BusinessRuleException invalidCode() {
+        return new BusinessRuleException("CODIGO_INVALIDO", "El código es incorrecto.");
     }
 
     public static BusinessRuleException expiredCode() {
