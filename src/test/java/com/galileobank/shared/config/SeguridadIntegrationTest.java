@@ -8,8 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.galileobank.identity.application.SessionRepository;
+import com.galileobank.identity.domain.DeviceInfo;
+import com.galileobank.identity.domain.Session;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,9 +48,23 @@ class SeguridadIntegrationTest {
     @Autowired
     private JwtEncoder encoder;
 
-    private static String token(JwtEncoder encoder, Instant emitido, Duration vigencia) {
+    private static final UUID CLIENTE = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-7c8d9e0f1a2b");
+
+    @Autowired
+    private SessionRepository sessions;
+
+    /** Abre una sesión real del cliente de prueba y devuelve su id (el que debe llevar el token). */
+    private UUID sesionAbierta() {
+        Instant ahora = Instant.now();
+        Session sesion = Session.open(UUID.randomUUID(), CLIENTE, DeviceInfo.UNKNOWN, ahora, ahora.plus(Duration.ofHours(1)));
+        sessions.save(sesion);
+        return sesion.id();
+    }
+
+    private static String token(JwtEncoder encoder, Instant emitido, Duration vigencia, UUID sesion) {
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .subject("0192b1c2-3d4e-7f50-8a6b-7c8d9e0f1a2b")
+                .subject(CLIENTE.toString())
+                .claim("sid", sesion == null ? "no-hay" : sesion.toString())
                 .issuedAt(emitido)
                 .expiresAt(emitido.plus(vigencia))
                 .build();
@@ -66,7 +84,7 @@ class SeguridadIntegrationTest {
 
     @Test
     void unTokenValidoPasaElFiltroYLlegaAlEnrutador() throws Exception {
-        String valido = token(encoder, Instant.now(), Duration.ofMinutes(5));
+        String valido = token(encoder, Instant.now(), Duration.ofMinutes(5), sesionAbierta());
 
         mockMvc.perform(get(RUTA_PROTEGIDA).header(HttpHeaders.AUTHORIZATION, "Bearer " + valido))
                 .andExpect(status().isNotFound()); // no hay endpoint: lo importante es que NO es 401
@@ -74,7 +92,7 @@ class SeguridadIntegrationTest {
 
     @Test
     void unaEscrituraConTokenBearerNoNecesitaTokenCsrf() throws Exception {
-        String valido = token(encoder, Instant.now(), Duration.ofMinutes(5));
+        String valido = token(encoder, Instant.now(), Duration.ofMinutes(5), sesionAbierta());
 
         mockMvc.perform(post(RUTA_PROTEGIDA).header(HttpHeaders.AUTHORIZATION, "Bearer " + valido)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -91,7 +109,7 @@ class SeguridadIntegrationTest {
 
     @Test
     void unTokenVencidoDevuelve401() throws Exception {
-        String vencido = token(encoder, Instant.now().minus(Duration.ofHours(3)), Duration.ofMinutes(5));
+        String vencido = token(encoder, Instant.now().minus(Duration.ofHours(3)), Duration.ofMinutes(5), sesionAbierta());
 
         mockMvc.perform(get(RUTA_PROTEGIDA).header(HttpHeaders.AUTHORIZATION, "Bearer " + vencido))
                 .andExpect(status().isUnauthorized())
@@ -99,10 +117,25 @@ class SeguridadIntegrationTest {
     }
 
     @Test
+    void unTokenSinSesionORegistradaOCerradaDevuelve401AunqueLaFirmaYElVencimientoSeanValidos() throws Exception {
+        String sinSid = token(encoder, Instant.now(), Duration.ofMinutes(5), null);
+        UUID cerrada = sesionAbierta();
+        String conSesionCerrada = token(encoder, Instant.now(), Duration.ofMinutes(5), cerrada);
+        sessions.removeByIdAndUser(cerrada, CLIENTE);
+        String deOtroCliente = token(encoder, Instant.now(), Duration.ofMinutes(5), UUID.randomUUID());
+
+        for (String token : new String[] {sinSid, conSesionCerrada, deOtroCliente}) {
+            mockMvc.perform(get(RUTA_PROTEGIDA).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("NO_AUTENTICADO"));
+        }
+    }
+
+    @Test
     void unTokenFirmadoConOtraClaveDevuelve401() throws Exception {
         byte[] otraClave = "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ".getBytes();
         JwtEncoder impostor = new NimbusJwtEncoder(new ImmutableSecret<>(new SecretKeySpec(otraClave, "HmacSHA256")));
-        String falso = token(impostor, Instant.now(), Duration.ofMinutes(5));
+        String falso = token(impostor, Instant.now(), Duration.ofMinutes(5), sesionAbierta());
 
         mockMvc.perform(get(RUTA_PROTEGIDA).header(HttpHeaders.AUTHORIZATION, "Bearer " + falso))
                 .andExpect(status().isUnauthorized());

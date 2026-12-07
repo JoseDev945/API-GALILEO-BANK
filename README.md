@@ -80,7 +80,7 @@ Límite de intentos: tras `galileo.identity.login.max-attempts` (5) intentos de 
 `Retry-After` (segundos) hasta que la ventana termine, aunque la clave sea correcta. El conteo no depende de que
 el usuario exista (un usuario inventado se bloquea igual) y un inicio de sesión correcto lo reinicia. El contador
 es en memoria (por instancia); el límite por IP corresponde a la puerta de entrada (proxy/WAF).
-El JWT lleva solo el id de la cuenta (`sub`), emisor y vencimiento; no lleva datos personales.
+El JWT lleva solo el id de la cuenta (`sub`), el id opaco de la sesión (`sid`, ver «Sesiones y dispositivos»), emisor y vencimiento; no lleva datos personales.
 Configuración: `JWT_SECRET` (Base64, mínimo 32 bytes; **obligatoria en `prod`**, en desarrollo se genera una
 aleatoria al arrancar) y `galileo.security.jwt.access-ttl` (1 h por defecto). Aún no hay refresh token.
 
@@ -127,7 +127,24 @@ correo nuevo con un código: mejora pendiente.
 - La clave actual es obligatoria: un token robado, por sí solo, no basta para quedarse con la cuenta. Los intentos cuentan contra un límite propio por cliente (el mismo máximo y ventana que el login, con otra clave de contador) **antes** de comparar. El error de clave actual es `422` y no `401` a propósito: el front trata un 401 como sesión vencida.
 - Cambiar la clave publica `PasswordChanged` (sin datos sensibles) y `notifications` crea el aviso de seguridad «Contraseña actualizada» (si el cliente no apagó esa categoría).
 - Los cambios de cuenta usan `UserRepository.update` (atómico): un cambio de contacto simultáneo ya no puede devolver la contraseña vieja al guardar su copia.
-- **Pendiente, a tener en cuenta:** `dosPasos` hoy **solo se guarda**: el inicio de sesión todavía no exige un segundo paso, así que no protege nada hasta que se implemente; `biometria` la resuelve el teléfono; las sesiones ya abiertas siguen valiendo hasta que venza su token (la lista de dispositivos y su revocación van en la siguiente tarea).
+- **Pendiente, a tener en cuenta:** `dosPasos` hoy **solo se guarda**: el inicio de sesión todavía no exige un segundo paso, así que no protege nada hasta que se implemente; `biometria` la resuelve el teléfono; las demás sesiones se cierran al cambiar la clave (ver «Sesiones y dispositivos»).
+
+### Sesiones y dispositivos
+
+Cada inicio de sesión abre una **sesión** y su id viaja en el token (claim `sid`, un UUID opaco: no lleva datos
+personales). En cada petición el decodificador comprueba que esa sesión siga abierta, así que cerrarla invalida el
+token **al instante**, aunque no haya vencido. Un token sin `sid` (o con una sesión cerrada) responde `401 NO_AUTENTICADO`.
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/dispositivos` | Lista de `{id, nombre, detalle, actual, icon, ultimoAcceso}`: la de este dispositivo primero y el resto de la más reciente a la más antigua. `detalle` es «Activo ahora» (menos de 5 min) o «Hace 2 días», «Hace 3 meses»… |
+| `DELETE /api/v1/dispositivos/{id}` | Cierra la sesión de **otro** dispositivo. `204`. Errores: `404 DISPOSITIVO_NO_ENCONTRADO` (inexistente o ajeno, misma respuesta), `422 DISPOSITIVO_ACTUAL` (para salir de este dispositivo está el cierre de sesión) |
+| `DELETE /api/v1/sesion` | Cierra la sesión de este dispositivo (cerrar sesión). `204`. Vive fuera de `/auth` porque esa ruta es pública y aquí hace falta saber quién cierra |
+
+- Cambiar la contraseña (`POST /api/v1/seguridad/cambiar-clave`) cierra las sesiones de **todos los demás** dispositivos; la actual sigue abierta.
+- Se conservan como máximo 10 sesiones por cliente (al iniciar sesión se descartan las vencidas y las más antiguas). La última actividad se anota como mucho una vez por minuto.
+- El nombre del dispositivo sale de un vocabulario fijo («Chrome en Android», «Safari en iOS»…) deducido de la cabecera `User-Agent`; el texto del cliente nunca se copia. Es una pista para que el cliente reconozca sus sesiones, no una identificación fiable.
+- **Límites a tener en cuenta:** no hay ciudad (la API no geolocaliza); las sesiones viven en memoria hasta que el dueño tenga lista la base de datos (un reinicio las cierra todas); `alertasAcceso` todavía no genera avisos al iniciar sesión.
 
 ## Módulo `support` (ayuda)
 
@@ -153,7 +170,7 @@ Con base de datos habrá que publicar después de confirmar la transacción.
 
 Todo endpoint exige `Authorization: Bearer <jwt>` **salvo** la lista de `PublicPaths` (auth, ayuda, ubicaciones,
 sonda de salud y documentación): se niega por defecto. Esa misma lista decide qué endpoints muestran candado en Swagger.
-- Sin sesión en el servidor y sin cookies. CSRF sigue activo y se exime solo en rutas públicas y en peticiones con token Bearer (la credencial va en la cabecera, que el navegador no añade solo).
+- Sin cookies. El único estado en el servidor es el registro de sesiones abiertas (claim `sid`), que permite cerrarlas al instante. CSRF sigue activo y se exime solo en rutas públicas y en peticiones con token Bearer (la credencial va en la cabecera, que el navegador no añade solo).
 - 401 `NO_AUTENTICADO` (con `WWW-Authenticate: Bearer`) y 403 `ACCESO_DENEGADO` usan el mismo `problem+json` con `traceId`.
 - CORS solo para `galileo.security.cors.allowed-origins` (por defecto los orígenes de Ionic/Capacitor en local;
   en cada ambiente se sobrescribe con `GALILEO_SECURITY_CORS_ALLOWED_ORIGINS`, separados por comas).

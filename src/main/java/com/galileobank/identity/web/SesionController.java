@@ -7,9 +7,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,7 +47,9 @@ public class SesionController {
             description = "Demasiados intentos para ese usuario (`DEMASIADOS_INTENTOS_LOGIN`); la cabecera "
                     + "`Retry-After` indica los segundos de espera",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
-    public TokenResponse iniciarSesion(@Valid @RequestBody LoginRequest request) {
-        return TokenResponse.from(login.execute(request.toCommand()));
+    public TokenResponse iniciarSesion(
+            @Valid @RequestBody LoginRequest request,
+            @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
+        return TokenResponse.from(login.execute(request.toCommand(userAgent)));
     }
 }

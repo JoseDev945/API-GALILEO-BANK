@@ -24,6 +24,7 @@ import org.springframework.security.oauth2.jwt.JwtException;
 /** Se prueba con el codificador y decodificador reales: lo que se firma debe poder validarse. */
 class JwtTokenIssuerTest {
 
+    private static final UUID SESSION = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-0000000000f1");
     private static final String SECRET = Base64.getEncoder().encodeToString("0123456789abcdef0123456789abcdef".getBytes());
 
     private final JwtProperties properties = new JwtProperties(SECRET, Duration.ofMinutes(30), "galileo-test");
@@ -37,10 +38,11 @@ class JwtTokenIssuerTest {
         JwtTokenIssuer issuer = new JwtTokenIssuer(config.jwtEncoder(key), reloj, properties);
         User user = User.register(UUID.randomUUID(), "ana.morales", "hash", personal(), contact(), NOW).activate();
 
-        AccessToken token = issuer.issue(user);
+        AccessToken token = issuer.issue(user, SESSION);
 
         Jwt jwt = config.jwtDecoder(key).decode(token.value());
         assertThat(jwt.getSubject()).isEqualTo(user.id().toString());
+        assertThat(jwt.getClaimAsString("sid")).isEqualTo(SESSION.toString()); // id opaco de la sesión, sin datos personales
         assertThat(jwt.getClaimAsString("iss")).isEqualTo("galileo-test");
         assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofMinutes(30));
         assertThat(token.expiresInSeconds()).isEqualTo(1800);
@@ -54,7 +56,7 @@ class JwtTokenIssuerTest {
         JwtTokenIssuer issuer = new JwtTokenIssuer(config.jwtEncoder(key), reloj, properties);
         User user = User.register(UUID.randomUUID(), "ana.morales", "hash", personal(), contact(), NOW).activate();
 
-        String viejo = issuer.issue(user).value();
+        String viejo = issuer.issue(user, SESSION).value();
 
         JwtDecoder decoder = config.jwtDecoder(key);
         assertThatThrownBy(() -> decoder.decode(viejo)).isInstanceOf(JwtException.class);
@@ -69,7 +71,7 @@ class JwtTokenIssuerTest {
                 Clock.systemUTC(), otra);
         User user = User.register(UUID.randomUUID(), "ana.morales", "hash", personal(), contact(), NOW).activate();
 
-        String falso = issuer.issue(user).value();
+        String falso = issuer.issue(user, SESSION).value();
 
         JwtDecoder decoder = config.jwtDecoder(key);
         assertThatThrownBy(() -> decoder.decode(falso)).isInstanceOf(JwtException.class);

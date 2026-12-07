@@ -5,6 +5,7 @@ import com.galileobank.identity.application.GetSecurityUseCase;
 import com.galileobank.identity.application.LoginAttemptLimiter;
 import com.galileobank.identity.application.SecretHasher;
 import com.galileobank.identity.application.SecurityProfileRepository;
+import com.galileobank.identity.application.SessionRepository;
 import com.galileobank.identity.application.UpdateSecuritySettingsUseCase;
 import com.galileobank.identity.application.UserRepository;
 import com.galileobank.shared.domain.EventPublisher;
@@ -28,8 +29,9 @@ class AccountSecurityConfig {
 
     @Bean
     ChangePasswordUseCase changePasswordUseCase(
-            UserRepository users, SecurityProfileRepository profiles, SecretHasher hasher, LoginAttemptLimiter limiter,
+            UserRepository users, SecurityProfileRepository profiles, SessionRepository sessions, SecretHasher hasher,
+            LoginAttemptLimiter limiter,
             EventPublisher events, Clock clock) {
-        return new ChangePasswordUseCase(users, profiles, hasher, limiter, events, clock);
+        return new ChangePasswordUseCase(users, profiles, sessions, hasher, limiter, events, clock);
     }
 }
