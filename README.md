@@ -196,6 +196,18 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 - `accounts` expone `MoveFundsUseCase` (mover dinero entre cuentas) como puerta de entrada para este módulo y para los pagos.
 - Pendiente: **no hay forma de ingresar dinero** (depósitos), así que toda cuenta nace en 0 y toda transferencia responde `SALDO_INSUFICIENTE` hasta que existan; no hay `Idempotency-Key` (un doble toque del botón ejecuta dos veces); sin límite por transferencia ni por día; y mientras la persistencia sea en memoria, la transferencia no es transaccional entre cuentas y movimientos (con SQL Server debe ir en una sola transacción).
 
+## Módulo `cards` (tarjetas)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/tarjetas` | Tarjetas del cliente: `id`, `tipo` (`debito` o `credito`), `red`, `ultimos4`, `titular`, `vence` (`MM/AA`), `bloqueada`, `comprasEnLinea`, `internacional` y, solo en crédito, `limite` y `disponible` |
+| `PATCH /api/v1/tarjetas/{id}` | Cambia solo los interruptores enviados (`bloqueada`, `comprasEnLinea`, `internacional`). Un cuerpo vacío es `400`; una tarjeta ajena o inexistente es `404 TARJETA_NO_ENCONTRADA` (el mismo error) |
+
+- Al verificar el correo, `identity` publica `UserActivated` y `cards` emite la **tarjeta de débito** VISA (idempotente, vigencia de 5 años, con compras en línea y sin uso internacional). El evento no lleva datos personales: el nombre del titular se pide a `identity` por `GetHolderNameUseCase`, que devuelve solo un texto (`ANA MORALES`).
+- **Solo se guardan los últimos 4 dígitos.** El número completo lo maneja el procesador de tarjetas y no debe existir en nuestra base de datos ni en los logs.
+- El id del cliente sale siempre del token. El `PATCH` es atómico (`CardRepository.update`): dos cambios simultáneos de interruptores distintos no se pisan.
+- Pendiente: la tarjeta de **crédito** (el modelo y la respuesta ya la soportan, pero nada la emite: llegará con la solicitud de productos) y los demás interruptores no se aplican todavía a compras reales porque aún no hay compras.
+
 ## Formato de errores
 
 Todo error se devuelve como `application/problem+json` (RFC 9457) con el mismo formato:
