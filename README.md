@@ -242,9 +242,12 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 | `GET /api/v1/pagos/proximos` | Pagos programados del cliente, del que vence primero al que vence después: `id`, `titulo`, `vence` («Vence el 10 de dic.», «Vence hoy», «Venció el 3 de dic.»), `monto`, más `categoriaId`, `referencia` y `fechaVencimiento` |
 | `POST /api/v1/pagos/programados` | Programa un pago: `categoriaId`, `referencia` (contrato/NIS, ≤ 40), `monto` (≥ 0.01, 2 decimales), `vence` (`AAAA-MM-DD`). `201` |
 | `DELETE /api/v1/pagos/programados/{id}` | Cancela un pago programado (`204`). Ajeno o inexistente: `404 PAGO_NO_ENCONTRADO` |
+| `POST /api/v1/pagos/programados/{id}/pagar` | Cobra el pago de una cuenta de depósito propia (`{ "origenId": "<id de /cuentas>" }`). Devuelve el comprobante: `id`, `titulo`, `referencia`, `monto`, `origenId`, `fecha` |
 
-- Programar **no mueve dinero**: solo agrega el pago a «Próximos pagos». El cobro real (con `MoveFundsUseCase`, su movimiento y su aviso de tipo `pago`) es la siguiente tarea de este módulo.
-- Errores `422`: `CATEGORIA_NO_VALIDA`, `FECHA_VENCIMIENTO_INVALIDA` (desde hoy en Panamá y dentro de 366 días) y `LIMITE_PAGOS_PROGRAMADOS` (50 pendientes por cliente, para que una cuenta no llene la memoria).
+- Programar **no mueve dinero**: solo agrega el pago a «Próximos pagos». Pagar descuenta el saldo con `MoveFundsUseCase` (sin comisión, el dinero sale hacia el proveedor) y asienta el movimiento «Pago de Electricidad», categoría `Servicios`, que además genera el aviso «Cargo en tu cuenta».
+- **Sin doble cobro:** el pago se reclama con una operación atómica antes de mover el dinero; si el cliente toca dos veces el botón, solo una petición cobra y la otra responde `404`. Si el cobro falla (`SALDO_INSUFICIENTE`, `CUENTA_ORIGEN_INVALIDA`) el pago vuelve a la lista.
+- Errores `422`: `CATEGORIA_NO_VALIDA`, `FECHA_VENCIMIENTO_INVALIDA` (desde hoy en Panamá y dentro de 366 días), `LIMITE_PAGOS_PROGRAMADOS` (50 pendientes por cliente, para que una cuenta no llene la memoria), y al pagar `SALDO_INSUFICIENTE` o `CUENTA_ORIGEN_INVALIDA`.
+- Pendiente: no hay historial de pagos cobrados aparte del movimiento; el recordatorio «tu pago vence pronto» (aviso de tipo `pago`) necesita un proceso programado y llegará después; mientras la persistencia sea en memoria, el cobro no es transaccional entre `accounts` y `movements`.
 - Las categorías están fijas en el código (`StaticPaymentCategoryCatalog`) detrás de un puerto; cuando haya convenios con proveedores se cambia por la base de datos.
 
 ## Formato de errores

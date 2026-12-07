@@ -126,8 +126,8 @@ class PaymentsUseCasesTest {
     @Test
     void cancelarUnoAjenoOInexistenteEs404() {
         UUID other = UUID.randomUUID();
-        when(payments.deleteByIdAndOwner(PAYMENT_ID, ANA)).thenReturn(true);
-        when(payments.deleteByIdAndOwner(PAYMENT_ID, other)).thenReturn(false);
+        when(payments.removeByIdAndOwner(PAYMENT_ID, ANA)).thenReturn(Optional.of(existing()));
+        when(payments.removeByIdAndOwner(PAYMENT_ID, other)).thenReturn(Optional.empty());
         CancelScheduledPaymentUseCase cancel = new CancelScheduledPaymentUseCase(payments);
 
         cancel.execute(ANA, PAYMENT_ID); // no lanza

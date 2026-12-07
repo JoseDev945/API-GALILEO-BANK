@@ -5,10 +5,11 @@ import com.galileobank.payments.domain.ScheduledPayment;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
@@ -41,16 +42,17 @@ class InMemoryScheduledPaymentRepository implements ScheduledPaymentRepository {
     }
 
     @Override
-    public boolean deleteByIdAndOwner(UUID id, UUID ownerId) {
-        AtomicBoolean deleted = new AtomicBoolean();
-        // computeIfPresent es atómico por clave: comprobar el dueño y borrar no admiten un paso intermedio.
+    public Optional<ScheduledPayment> removeByIdAndOwner(UUID id, UUID ownerId) {
+        AtomicReference<ScheduledPayment> removed = new AtomicReference<>();
+        // computeIfPresent es atómico por clave: comprobar el dueño y quitar no admiten un paso intermedio,
+        // así que si dos peticiones compiten, solo una se lleva el pago.
         payments.computeIfPresent(id, (key, entry) -> {
             if (entry.payment().ownerId().equals(ownerId)) {
-                deleted.set(true);
+                removed.set(entry.payment());
                 return null;
             }
             return entry;
         });
-        return deleted.get();
+        return Optional.ofNullable(removed.get());
     }
 }
