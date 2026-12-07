@@ -4,6 +4,7 @@ import com.galileobank.identity.domain.Email;
 import com.galileobank.identity.domain.TipoDocumento;
 import com.galileobank.identity.domain.User;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Puerto de salida: cómo el módulo guarda y consulta cuentas. La capa de aplicación solo
@@ -13,6 +14,8 @@ public interface UserRepository {
 
     /** Crea la cuenta o, si ya existe (mismo id), la reemplaza con el estado nuevo. */
     void save(User user);
+
+    Optional<User> findById(UUID id);
 
     /**
      * Da de alta una cuenta <b>nueva</b> comprobando y guardando en un solo paso atómico.

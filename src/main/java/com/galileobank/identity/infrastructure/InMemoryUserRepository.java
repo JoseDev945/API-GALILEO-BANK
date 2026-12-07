@@ -33,6 +33,11 @@ class InMemoryUserRepository implements UserRepository {
     }
 
     @Override
+    public Optional<User> findById(UUID id) {
+        return Optional.ofNullable(users.get(id));
+    }
+
+    @Override
     public void add(User user) {
         synchronized (registrationLock) {
             if (existsByUsername(user.username())) {
