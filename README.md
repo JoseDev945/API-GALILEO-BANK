@@ -208,6 +208,32 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 - El id del cliente sale siempre del token. El `PATCH` es atómico (`CardRepository.update`): dos cambios simultáneos de interruptores distintos no se pisan.
 - Pendiente: la tarjeta de **crédito** (el modelo y la respuesta ya la soportan, pero nada la emite: llegará con la solicitud de productos) y los demás interruptores no se aplican todavía a compras reales porque aún no hay compras.
 
+## Módulo `cards` (tarjetas)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/tarjetas` | Tarjetas del cliente: `id`, `tipo` (`debito`/`credito`), `red`, `ultimos4`, `titular`, `vence`, `bloqueada`, `comprasEnLinea`, `internacional` |
+| `PATCH /api/v1/tarjetas/{id}` | Cambia solo los interruptores enviados (`bloqueada`, `comprasEnLinea`, `internacional`); un cuerpo vacío responde `400` |
+
+- La tarjeta de débito se emite sola al activarse el cliente (escucha `UserActivated`). El nombre del titular lo pide a `identity` por un puerto (`HolderNameProvider`), sin tocar sus clases.
+- Solo se guardan los **últimos 4 dígitos**: nunca el número completo ni el CVV. La tarjeta de otro cliente responde `404 TARJETA_NO_ENCONTRADA`, igual que una inexistente.
+- La de crédito existe en el modelo pero nada la emite todavía (llegará con la solicitud de productos).
+
+## Módulo `notifications` (notificaciones)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/notificaciones` | Bandeja del cliente, de la más reciente a la más antigua: `id`, `tipo`, `titulo`, `detalle`, `hora`, `grupo`, `leida`, `fecha` |
+| `PATCH /api/v1/notificaciones/{id}/leida` | Marca una como leída (idempotente). Ajena o inexistente: `404 NOTIFICACION_NO_ENCONTRADA` |
+| `PATCH /api/v1/notificaciones/leidas` | Marca todas como leídas (`204`, idempotente) |
+| `GET /api/v1/notificaciones/preferencias` | `push`, `correo`, `sms` y las categorías `movimientos`, `pagos`, `seguridad`, `promociones` |
+| `PATCH /api/v1/notificaciones/preferencias` | Cambia solo los interruptores enviados; un cuerpo vacío responde `400` |
+
+- Las notificaciones **nacen de eventos**: `movements` publica `MovementRecorded` (sin datos personales) y este módulo crea el aviso «Dinero recibido» / «Cargo en tu cuenta». Los módulos no se llaman entre sí.
+- Si el cliente apagó la categoría `movimientos`, el aviso no se crea. Predeterminado: push, correo, movimientos, pagos y seguridad activos; sms y promociones apagados.
+- `grupo` («Hoy», «Ayer», día de la semana o «1 de diciembre») y `hora` se calculan en la zona del banco (America/Panama).
+- Pendiente: el envío real por push, correo y SMS (hoy solo hay bandeja); los avisos de `pago` y `seguridad` se sumarán con sus módulos.
+
 ## Formato de errores
 
 Todo error se devuelve como `application/problem+json` (RFC 9457) con el mismo formato:

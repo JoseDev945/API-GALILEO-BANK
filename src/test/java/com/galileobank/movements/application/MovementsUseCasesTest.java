@@ -7,6 +7,8 @@ import static org.mockito.Mockito.when;
 
 import com.galileobank.movements.domain.Movement;
 import com.galileobank.movements.domain.MovementFilter;
+import com.galileobank.movements.events.MovementRecorded;
+import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.Money;
 import java.time.Clock;
 import java.time.Instant;
@@ -24,10 +26,11 @@ class MovementsUseCasesTest {
     private static final Instant NOW = Instant.parse("2026-12-06T15:42:10Z");
 
     private final MovementRepository repository = mock(MovementRepository.class);
+    private final EventPublisher events = mock(EventPublisher.class);
 
     @Test
     void registrarGuardaElMovimientoConLaHoraDelServidor() {
-        var useCase = new RecordMovementUseCase(repository, () -> MOVEMENT_ID, Clock.fixed(NOW, ZoneOffset.UTC));
+        var useCase = new RecordMovementUseCase(repository, () -> MOVEMENT_ID, events, Clock.fixed(NOW, ZoneOffset.UTC));
 
         Movement result = useCase.execute(OWNER, ACCOUNT, "Compra en supermercado", "Débito", Money.of("-54.20"));
 
@@ -39,6 +42,24 @@ class MovementsUseCasesTest {
         assertThat(result.accountId()).isEqualTo(ACCOUNT);
         assertThat(result.occurredAt()).isEqualTo(NOW);
         assertThat(result.amount()).isEqualTo(Money.of("-54.20"));
+    }
+
+    @Test
+    void alAsentarloPublicaElEventoYSoloDespuesDeGuardar() {
+        var useCase = new RecordMovementUseCase(repository, () -> MOVEMENT_ID, events, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        useCase.execute(OWNER, ACCOUNT, "Compra en supermercado", "Débito", Money.of("-54.20"));
+
+        var orden = org.mockito.Mockito.inOrder(repository, events);
+        orden.verify(repository).save(org.mockito.ArgumentMatchers.any(Movement.class));
+        ArgumentCaptor<MovementRecorded> evento = ArgumentCaptor.forClass(MovementRecorded.class);
+        orden.verify(events).publish(evento.capture());
+        assertThat(evento.getValue().movementId()).isEqualTo(MOVEMENT_ID);
+        assertThat(evento.getValue().ownerId()).isEqualTo(OWNER);
+        assertThat(evento.getValue().accountId()).isEqualTo(ACCOUNT);
+        assertThat(evento.getValue().title()).isEqualTo("Compra en supermercado");
+        assertThat(evento.getValue().amount()).isEqualByComparingTo("-54.20");
+        assertThat(evento.getValue().occurredAt()).isEqualTo(NOW);
     }
 
     @Test
