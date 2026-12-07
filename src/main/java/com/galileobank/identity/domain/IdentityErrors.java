@@ -3,6 +3,7 @@ package com.galileobank.identity.domain;
 import com.galileobank.shared.domain.BusinessRuleException;
 import com.galileobank.shared.domain.ConflictException;
 import com.galileobank.shared.domain.ForbiddenException;
+import com.galileobank.shared.domain.NotFoundException;
 import com.galileobank.shared.domain.RateLimitedException;
 import com.galileobank.shared.domain.UnauthorizedException;
 import java.time.Duration;
@@ -31,6 +32,10 @@ public final class IdentityErrors {
     /** Mismo error para usuario inexistente y contraseña incorrecta: no revela qué usuarios existen. */
     public static UnauthorizedException invalidCredentials() {
         return new UnauthorizedException("CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.");
+    }
+
+    public static NotFoundException profileNotFound() {
+        return new NotFoundException("PERFIL_NO_ENCONTRADO", "No encontramos tu perfil.");
     }
 
     /**
