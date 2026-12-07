@@ -158,6 +158,19 @@ sonda de salud y documentación): se niega por defecto. Esa misma lista decide q
 - El saldo total de la pantalla de inicio lo calcula el front sumando lo que no tiene `esDisponible` (una tarjeta es crédito disponible).
 - Cuenta corriente y tarjeta se abrirán con su propio flujo (tarjetas / solicitud de productos).
 
+## Módulo `movements` (movimientos)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/movimientos` | Movimientos del cliente autenticado, del más reciente al más antiguo: `id`, `titulo`, `categoria`, `monto` (negativo = gasto), `grupo`, más `cuentaId` y `fecha` (UTC) |
+
+Parámetros opcionales: `cuentaId` (el `id` de `/cuentas`) y `filtro` = `todos` (por defecto), `ingresos` o `gastos`, sin importar mayúsculas. Un `filtro` desconocido o un `cuentaId` que no es un id da `400`.
+
+- `grupo` ("Hoy", "Ayer", "1 de diciembre", y "1 de diciembre de 2025" si es de otro año) lo calcula la API en **hora de Panamá**, no en UTC, para que una compra de las 9 p. m. no caiga en el día equivocado.
+- El id del cliente sale siempre del token; pedir la `cuentaId` de otro cliente devuelve lista vacía, sin delatar que existe.
+- El módulo no conoce las clases de `accounts`: guarda el id de la cuenta como referencia. Otros módulos (transferencias, pagos, tarjetas) asientan movimientos con `RecordMovementUseCase`, que pone la hora del servidor.
+- Pendiente: nada crea movimientos todavía (llegarán con transferencias y pagos), así que por ahora la lista viene vacía; y no hay paginación.
+
 ## Formato de errores
 
 Todo error se devuelve como `application/problem+json` (RFC 9457) con el mismo formato:
