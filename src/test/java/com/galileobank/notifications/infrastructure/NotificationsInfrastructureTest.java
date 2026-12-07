@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.galileobank.identity.events.PasswordChanged;
 import com.galileobank.movements.events.MovementRecorded;
 import com.galileobank.notifications.application.NotifyMovementUseCase;
+import com.galileobank.notifications.application.NotifySecurityUseCase;
 import com.galileobank.notifications.domain.Notification;
 import com.galileobank.notifications.domain.NotificationPrefs;
 import com.galileobank.notifications.domain.NotificationType;
@@ -18,6 +20,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 class NotificationsInfrastructureTest {
 
@@ -112,6 +115,20 @@ class NotificationsInfrastructureTest {
             assertThat(repo.get(ANA).push()).as("vuelta %d", vuelta).isFalse();
             assertThat(repo.get(ANA).sms()).as("vuelta %d", vuelta).isTrue();
         }
+    }
+
+    @Test
+    void alCambiarLaClaveSeAvisaAlClienteSinDatosSensibles() {
+        NotifySecurityUseCase notify = mock(NotifySecurityUseCase.class);
+
+        new PasswordChangedListener(notify).on(new PasswordChanged(ANA, T));
+
+        ArgumentCaptor<NotifySecurityUseCase.Command> command = ArgumentCaptor.forClass(NotifySecurityUseCase.Command.class);
+        verify(notify).execute(command.capture());
+        assertThat(command.getValue().ownerId()).isEqualTo(ANA);
+        assertThat(command.getValue().title()).isEqualTo("Contraseña actualizada");
+        assertThat(command.getValue().detail()).contains("Si no fuiste tú");
+        assertThat(command.getValue().occurredAt()).isEqualTo(T);
     }
 
     @Test

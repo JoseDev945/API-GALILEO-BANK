@@ -46,6 +46,11 @@ public record User(
         return new User(id, username, passwordHash, personal, contact, UserStatus.ACTIVE, createdAt);
     }
 
+    /** Copia con otro hash de contraseña (nunca la contraseña en claro); el resto de la cuenta no cambia. */
+    public User withPasswordHash(String newPasswordHash) {
+        return new User(id, username, newPasswordHash, personal, contact, status, createdAt);
+    }
+
     /** Copia con otros datos de contacto; el resto de la cuenta no cambia. */
     public User withContact(ContactData newContact) {
         return new User(id, username, passwordHash, personal, newContact, status, createdAt);
