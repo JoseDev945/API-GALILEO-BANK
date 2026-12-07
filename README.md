@@ -234,6 +234,19 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 - `grupo` («Hoy», «Ayer», día de la semana o «1 de diciembre») y `hora` se calculan en la zona del banco (America/Panama).
 - Pendiente: el envío real por push, correo y SMS (hoy solo hay bandeja); los avisos de `pago` y `seguridad` se sumarán con sus módulos.
 
+## Módulo `payments` (pagos de servicios)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/pagos/categorias` | Cuadrícula de la pantalla «Pagos»: `id`, `nombre`, `icon` (electricidad, agua, internet y TV, telefonía, tarjetas, préstamos) |
+| `GET /api/v1/pagos/proximos` | Pagos programados del cliente, del que vence primero al que vence después: `id`, `titulo`, `vence` («Vence el 10 de dic.», «Vence hoy», «Venció el 3 de dic.»), `monto`, más `categoriaId`, `referencia` y `fechaVencimiento` |
+| `POST /api/v1/pagos/programados` | Programa un pago: `categoriaId`, `referencia` (contrato/NIS, ≤ 40), `monto` (≥ 0.01, 2 decimales), `vence` (`AAAA-MM-DD`). `201` |
+| `DELETE /api/v1/pagos/programados/{id}` | Cancela un pago programado (`204`). Ajeno o inexistente: `404 PAGO_NO_ENCONTRADO` |
+
+- Programar **no mueve dinero**: solo agrega el pago a «Próximos pagos». El cobro real (con `MoveFundsUseCase`, su movimiento y su aviso de tipo `pago`) es la siguiente tarea de este módulo.
+- Errores `422`: `CATEGORIA_NO_VALIDA`, `FECHA_VENCIMIENTO_INVALIDA` (desde hoy en Panamá y dentro de 366 días) y `LIMITE_PAGOS_PROGRAMADOS` (50 pendientes por cliente, para que una cuenta no llene la memoria).
+- Las categorías están fijas en el código (`StaticPaymentCategoryCatalog`) detrás de un puerto; cuando haya convenios con proveedores se cambia por la base de datos.
+
 ## Formato de errores
 
 Todo error se devuelve como `application/problem+json` (RFC 9457) con el mismo formato:
