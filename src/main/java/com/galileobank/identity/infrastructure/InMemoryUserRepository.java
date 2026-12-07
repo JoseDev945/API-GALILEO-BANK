@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
@@ -35,6 +36,16 @@ class InMemoryUserRepository implements UserRepository {
     @Override
     public Optional<User> findById(UUID id) {
         return Optional.ofNullable(users.get(id));
+    }
+
+    @Override
+    public User update(UUID id, UnaryOperator<User> change) {
+        // computeIfPresent es atómico por clave: si change lanza, el valor anterior se conserva.
+        User updated = users.computeIfPresent(id, (key, current) -> change.apply(current));
+        if (updated == null) {
+            throw IdentityErrors.profileNotFound();
+        }
+        return updated;
     }
 
     @Override

@@ -5,6 +5,7 @@ import com.galileobank.identity.domain.TipoDocumento;
 import com.galileobank.identity.domain.User;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /**
  * Puerto de salida: cómo el módulo guarda y consulta cuentas. La capa de aplicación solo
@@ -16,6 +17,15 @@ public interface UserRepository {
     void save(User user);
 
     Optional<User> findById(UUID id);
+
+    /**
+     * Cambia una cuenta de forma <b>atómica</b> (lectura, cambio y guardado sin que otra petición se cuele). Evita
+     * que dos cambios simultáneos se pisen: sin esto, guardar la copia vieja de un cambio de contacto podría
+     * devolver la contraseña anterior justo después de que el cliente la cambió.
+     *
+     * @throws com.galileobank.shared.domain.NotFoundException {@code PERFIL_NO_ENCONTRADO} si no existe
+     */
+    User update(UUID id, UnaryOperator<User> change);
 
     /**
      * Da de alta una cuenta <b>nueva</b> comprobando y guardando en un solo paso atómico.

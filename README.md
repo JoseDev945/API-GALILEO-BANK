@@ -116,6 +116,19 @@ Perfil (requiere token; el cliente sale del `sub` del JWT, nunca de la URL):
 Los datos personales (nombre, documento, nacimiento) no se editan desde la app. Cambiar el correo aún no exige confirmar el
 correo nuevo con un código: mejora pendiente.
 
+### Seguridad de la cuenta
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/seguridad` | `biometria`, `dosPasos`, `alertasAcceso`, `ultimoCambioClave` (instante) y `ultimoCambioClaveTexto` («hoy», «hace 3 meses»…). Si nunca cambió la clave vale la fecha de alta |
+| `PATCH /api/v1/seguridad` | Cambia solo los interruptores enviados; un cuerpo vacío es `400`. Predeterminado: huella y alertas encendidas, dos pasos apagado |
+| `POST /api/v1/seguridad/cambiar-clave` | `{ "actual", "nueva" }` (nueva de 8 a 64 caracteres). `204`. Errores: `422 CLAVE_ACTUAL_INCORRECTA`, `422 CLAVE_NUEVA_IGUAL`, `429 DEMASIADOS_INTENTOS_CLAVE` |
+
+- La clave actual es obligatoria: un token robado, por sí solo, no basta para quedarse con la cuenta. Los intentos cuentan contra un límite propio por cliente (el mismo máximo y ventana que el login, con otra clave de contador) **antes** de comparar. El error de clave actual es `422` y no `401` a propósito: el front trata un 401 como sesión vencida.
+- Cambiar la clave publica `PasswordChanged` (sin datos sensibles) y `notifications` crea el aviso de seguridad «Contraseña actualizada» (si el cliente no apagó esa categoría).
+- Los cambios de cuenta usan `UserRepository.update` (atómico): un cambio de contacto simultáneo ya no puede devolver la contraseña vieja al guardar su copia.
+- **Pendiente, a tener en cuenta:** `dosPasos` hoy **solo se guarda**: el inicio de sesión todavía no exige un segundo paso, así que no protege nada hasta que se implemente; `biometria` la resuelve el teléfono; las sesiones ya abiertas siguen valiendo hasta que venza su token (la lista de dispositivos y su revocación van en la siguiente tarea).
+
 ## Módulo `support` (ayuda)
 
 | Endpoint | Qué hace |
@@ -157,6 +170,87 @@ sonda de salud y documentación): se niega por defecto. Esa misma lista decide q
 - El número completo (10 dígitos, aleatorio) nunca sale de la API; el cliente solo ve los últimos 4.
 - El saldo total de la pantalla de inicio lo calcula el front sumando lo que no tiene `esDisponible` (una tarjeta es crédito disponible).
 - Cuenta corriente y tarjeta se abrirán con su propio flujo (tarjetas / solicitud de productos).
+
+## Módulo `movements` (movimientos)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/movimientos` | Movimientos del cliente autenticado, del más reciente al más antiguo: `id`, `titulo`, `categoria`, `monto` (negativo = gasto), `grupo`, más `cuentaId` y `fecha` (UTC) |
+
+Parámetros opcionales: `cuentaId` (el `id` de `/cuentas`) y `filtro` = `todos` (por defecto), `ingresos` o `gastos`, sin importar mayúsculas. Un `filtro` desconocido o un `cuentaId` que no es un id da `400`.
+
+- `grupo` ("Hoy", "Ayer", "1 de diciembre", y "1 de diciembre de 2025" si es de otro año) lo calcula la API en **hora de Panamá**, no en UTC, para que una compra de las 9 p. m. no caiga en el día equivocado.
+- El id del cliente sale siempre del token; pedir la `cuentaId` de otro cliente devuelve lista vacía, sin delatar que existe.
+- El módulo no conoce las clases de `accounts`: guarda el id de la cuenta como referencia. Otros módulos (transferencias, pagos, tarjetas) asientan movimientos con `RecordMovementUseCase`, que pone la hora del servidor.
+- Los movimientos del mismo instante salen con el último asentado primero (el orden de llegada, no el id: los UUIDv7 son aleatorios dentro del mismo milisegundo).
+- Los crean las transferencias; pagos y tarjetas se sumarán. Todavía no hay paginación.
+
+## Módulo `transfers` (transferencias)
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/v1/transferencias` | Ejecuta una transferencia y devuelve el comprobante (`201`) |
+| `GET /api/v1/transferencias/comisiones` | Comisión de cada modo, para mostrarla antes de confirmar: `propias` 0.00, `terceros` 0.00, `otros` 0.25 |
+
+Cuerpo del `POST`: `modo` (`propias`, `terceros` u `otros`), `origenId` (el `id` de `/cuentas`), `destino`, `monto` (USD, hasta 2 decimales, mayor que 0) y `concepto` (opcional, hasta 140). **Qué es `destino` depende del modo** (el front hoy manda un texto libre; debe cambiar a esto):
+
+| Modo | `destino` |
+|---|---|
+| `propias` | el `id` de otra cuenta tuya |
+| `terceros` | el número de cuenta de 10 dígitos de otro cliente de Galileo BANK |
+| `otros` | texto del destino en el otro banco (3 a 60 caracteres) |
+
+Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de ahorros •••• 4821», o el texto del otro banco), `monto`, `concepto`, `comision`, `total` (monto + comisión), `referencia` (`GB` + 8 dígitos) y `fecha`.
+
+- La **comisión la fija el servidor** según el modo; el cliente no puede mandarla. El origen paga `monto + comision`; el destino recibe `monto`.
+- Solo se puede enviar desde cuentas de **depósito** propias (no desde la tarjeta). El saldo se comprueba **dentro** de la operación atómica de `accounts` (`AccountRepository.update`), así que cien transferencias simultáneas nunca gastan el mismo saldo dos veces.
+- Errores `422`: `SALDO_INSUFICIENTE`, `CUENTA_ORIGEN_INVALIDA` y `DESTINO_NO_VALIDO`. Este último es **el mismo** para destino inexistente, de tarjeta, igual al origen o mal formado: no sirve para adivinar números de cuenta, y el número completo de un tercero nunca se guarda ni se devuelve.
+- Cada transferencia asienta sus movimientos: una línea para quien paga (`monto + comision`) y, si el destino es de Galileo BANK, «Transferencia recibida» para quien recibe.
+- `accounts` expone `MoveFundsUseCase` (mover dinero entre cuentas) como puerta de entrada para este módulo y para los pagos.
+- Pendiente: **no hay forma de ingresar dinero** (depósitos), así que toda cuenta nace en 0 y toda transferencia responde `SALDO_INSUFICIENTE` hasta que existan; no hay `Idempotency-Key` (un doble toque del botón ejecuta dos veces); sin límite por transferencia ni por día; y mientras la persistencia sea en memoria, la transferencia no es transaccional entre cuentas y movimientos (con SQL Server debe ir en una sola transacción).
+
+## Módulo `cards` (tarjetas)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/tarjetas` | Tarjetas del cliente: `id`, `tipo` (`debito` o `credito`), `red`, `ultimos4`, `titular`, `vence` (`MM/AA`), `bloqueada`, `comprasEnLinea`, `internacional` y, solo en crédito, `limite` y `disponible` |
+| `PATCH /api/v1/tarjetas/{id}` | Cambia solo los interruptores enviados (`bloqueada`, `comprasEnLinea`, `internacional`). Un cuerpo vacío es `400`; una tarjeta ajena o inexistente es `404 TARJETA_NO_ENCONTRADA` (el mismo error) |
+
+- Al verificar el correo, `identity` publica `UserActivated` y `cards` emite la **tarjeta de débito** VISA (idempotente, vigencia de 5 años, con compras en línea y sin uso internacional). El evento no lleva datos personales: el nombre del titular se pide a `identity` por `GetHolderNameUseCase`, que devuelve solo un texto (`ANA MORALES`).
+- **Solo se guardan los últimos 4 dígitos.** El número completo lo maneja el procesador de tarjetas y no debe existir en nuestra base de datos ni en los logs.
+- El id del cliente sale siempre del token. El `PATCH` es atómico (`CardRepository.update`): dos cambios simultáneos de interruptores distintos no se pisan.
+- Pendiente: la tarjeta de **crédito** (el modelo y la respuesta ya la soportan, pero nada la emite: llegará con la solicitud de productos) y los demás interruptores no se aplican todavía a compras reales porque aún no hay compras.
+
+## Módulo `notifications` (notificaciones)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/notificaciones` | Bandeja del cliente, de la más reciente a la más antigua: `id`, `tipo`, `titulo`, `detalle`, `hora`, `grupo`, `leida`, `fecha` |
+| `PATCH /api/v1/notificaciones/{id}/leida` | Marca una como leída (idempotente). Ajena o inexistente: `404 NOTIFICACION_NO_ENCONTRADA` |
+| `PATCH /api/v1/notificaciones/leidas` | Marca todas como leídas (`204`, idempotente) |
+| `GET /api/v1/notificaciones/preferencias` | `push`, `correo`, `sms` y las categorías `movimientos`, `pagos`, `seguridad`, `promociones` |
+| `PATCH /api/v1/notificaciones/preferencias` | Cambia solo los interruptores enviados; un cuerpo vacío responde `400` |
+
+- Las notificaciones **nacen de eventos**: `movements` publica `MovementRecorded` (sin datos personales) y este módulo crea el aviso «Dinero recibido» / «Cargo en tu cuenta». Los módulos no se llaman entre sí.
+- Si el cliente apagó la categoría `movimientos`, el aviso no se crea. Predeterminado: push, correo, movimientos, pagos y seguridad activos; sms y promociones apagados.
+- `grupo` («Hoy», «Ayer», día de la semana o «1 de diciembre») y `hora` se calculan en la zona del banco (America/Panama).
+- Pendiente: el envío real por push, correo y SMS (hoy solo hay bandeja); los avisos de `pago` y `seguridad` se sumarán con sus módulos.
+
+## Módulo `payments` (pagos de servicios)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/pagos/categorias` | Cuadrícula de la pantalla «Pagos»: `id`, `nombre`, `icon` (electricidad, agua, internet y TV, telefonía, tarjetas, préstamos) |
+| `GET /api/v1/pagos/proximos` | Pagos programados del cliente, del que vence primero al que vence después: `id`, `titulo`, `vence` («Vence el 10 de dic.», «Vence hoy», «Venció el 3 de dic.»), `monto`, más `categoriaId`, `referencia` y `fechaVencimiento` |
+| `POST /api/v1/pagos/programados` | Programa un pago: `categoriaId`, `referencia` (contrato/NIS, ≤ 40), `monto` (≥ 0.01, 2 decimales), `vence` (`AAAA-MM-DD`). `201` |
+| `DELETE /api/v1/pagos/programados/{id}` | Cancela un pago programado (`204`). Ajeno o inexistente: `404 PAGO_NO_ENCONTRADO` |
+| `POST /api/v1/pagos/programados/{id}/pagar` | Cobra el pago de una cuenta de depósito propia (`{ "origenId": "<id de /cuentas>" }`). Devuelve el comprobante: `id`, `titulo`, `referencia`, `monto`, `origenId`, `fecha` |
+
+- Programar **no mueve dinero**: solo agrega el pago a «Próximos pagos». Pagar descuenta el saldo con `MoveFundsUseCase` (sin comisión, el dinero sale hacia el proveedor) y asienta el movimiento «Pago de Electricidad», categoría `Servicios`, que además genera el aviso «Cargo en tu cuenta».
+- **Sin doble cobro:** el pago se reclama con una operación atómica antes de mover el dinero; si el cliente toca dos veces el botón, solo una petición cobra y la otra responde `404`. Si el cobro falla (`SALDO_INSUFICIENTE`, `CUENTA_ORIGEN_INVALIDA`) el pago vuelve a la lista.
+- Errores `422`: `CATEGORIA_NO_VALIDA`, `FECHA_VENCIMIENTO_INVALIDA` (desde hoy en Panamá y dentro de 366 días), `LIMITE_PAGOS_PROGRAMADOS` (50 pendientes por cliente, para que una cuenta no llene la memoria), y al pagar `SALDO_INSUFICIENTE` o `CUENTA_ORIGEN_INVALIDA`.
+- Pendiente: no hay historial de pagos cobrados aparte del movimiento; el recordatorio «tu pago vence pronto» (aviso de tipo `pago`) necesita un proceso programado y llegará después; mientras la persistencia sea en memoria, el cobro no es transaccional entre `accounts` y `movements`.
+- Las categorías están fijas en el código (`StaticPaymentCategoryCatalog`) detrás de un puerto; cuando haya convenios con proveedores se cambia por la base de datos.
 
 ## Formato de errores
 

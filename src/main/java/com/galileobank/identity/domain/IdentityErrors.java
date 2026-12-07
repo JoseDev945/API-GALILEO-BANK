@@ -48,6 +48,28 @@ public final class IdentityErrors {
                         + " segundos antes de volver a intentarlo.", wait);
     }
 
+    /**
+     * Demasiados intentos de cambiar la contraseña. Es un código aparte del de inicio de sesión para que el front
+     * no muestre «inicio de sesión» en la pantalla de cambiar clave.
+     */
+    public static RateLimitedException tooManyPasswordAttempts(Duration wait) {
+        return new RateLimitedException("DEMASIADOS_INTENTOS_CLAVE",
+                "Demasiados intentos de cambiar la contraseña. Espera " + Math.max(1, wait.toSeconds())
+                        + " segundos antes de volver a intentarlo.", wait);
+    }
+
+    /**
+     * Se responde 422 y no 401: el cliente sí está autenticado (tiene token) y el front trata un 401 como sesión
+     * vencida y lo saca de la app.
+     */
+    public static BusinessRuleException wrongCurrentPassword() {
+        return new BusinessRuleException("CLAVE_ACTUAL_INCORRECTA", "La contraseña actual no es correcta.");
+    }
+
+    public static BusinessRuleException samePassword() {
+        return new BusinessRuleException("CLAVE_NUEVA_IGUAL", "La contraseña nueva debe ser distinta de la actual.");
+    }
+
     public static ForbiddenException accountNotVerified() {
         return new ForbiddenException("CUENTA_NO_VERIFICADA", "Debes confirmar tu correo antes de iniciar sesión.");
     }
