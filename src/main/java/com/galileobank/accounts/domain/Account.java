@@ -26,6 +26,41 @@ public record Account(UUID id, UUID ownerId, AccountType type, String number, Mo
         return new Account(id, ownerId, type, number, Money.ZERO, now);
     }
 
+    /** Cuentas que guardan dinero del cliente (no la línea de crédito de una tarjeta). */
+    public boolean isDeposit() {
+        return !type.isCredit();
+    }
+
+    /**
+     * Resta dinero. Falla con {@code SALDO_INSUFICIENTE} si no alcanza: el saldo nunca queda negativo.
+     * Solo las cuentas de depósito se debitan; el crédito de una tarjeta se maneja en su propio flujo.
+     */
+    public Account debit(Money amount) {
+        requireDepositAndPositive(amount);
+        if (!balance.isGreaterThanOrEqualTo(amount)) {
+            throw AccountErrors.insufficientFunds();
+        }
+        return withBalance(balance.minus(amount));
+    }
+
+    public Account credit(Money amount) {
+        requireDepositAndPositive(amount);
+        return withBalance(balance.plus(amount));
+    }
+
+    private void requireDepositAndPositive(Money amount) {
+        if (!isDeposit()) {
+            throw new IllegalStateException("Solo las cuentas de depósito se debitan o acreditan");
+        }
+        if (amount == null || !amount.isPositive()) {
+            throw new IllegalArgumentException("El monto debe ser mayor que cero");
+        }
+    }
+
+    private Account withBalance(Money newBalance) {
+        return new Account(id, ownerId, type, number, newBalance, openedAt);
+    }
+
     public String last4() {
         return number.substring(number.length() - 4);
     }

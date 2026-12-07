@@ -3,6 +3,7 @@ package com.galileobank.accounts.infrastructure;
 import com.galileobank.accounts.application.AccountNumberGenerator;
 import com.galileobank.accounts.application.AccountRepository;
 import com.galileobank.accounts.application.ListAccountsUseCase;
+import com.galileobank.accounts.application.MoveFundsUseCase;
 import com.galileobank.accounts.application.OpenSavingsAccountUseCase;
 import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
@@ -27,5 +28,10 @@ class AccountsConfig {
     @Bean
     ListAccountsUseCase listAccountsUseCase(AccountRepository accounts) {
         return new ListAccountsUseCase(accounts);
+    }
+
+    @Bean
+    MoveFundsUseCase moveFundsUseCase(AccountRepository accounts) {
+        return new MoveFundsUseCase(accounts);
     }
 }
