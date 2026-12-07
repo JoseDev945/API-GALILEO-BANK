@@ -40,6 +40,22 @@ class ProfileUseCasesTest {
     }
 
     @Test
+    void elNombreDeLaTarjetaEsNombresYApellidosEnMayusculas() {
+        when(users.findById(ID)).thenReturn(Optional.of(ana));
+
+        assertThat(new GetHolderNameUseCase(users).execute(ID)).isEqualTo("ANA MORALES");
+    }
+
+    @Test
+    void sinPerfilNoHayNombreParaLaTarjeta() {
+        when(users.findById(ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> new GetHolderNameUseCase(users).execute(ID))
+                .isInstanceOf(NotFoundException.class)
+                .extracting("code").isEqualTo("PERFIL_NO_ENCONTRADO");
+    }
+
+    @Test
     void sinPerfilResponde404() {
         when(users.findById(ID)).thenReturn(Optional.empty());
 
