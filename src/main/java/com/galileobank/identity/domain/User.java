@@ -46,6 +46,11 @@ public record User(
         return new User(id, username, passwordHash, personal, contact, UserStatus.ACTIVE, createdAt);
     }
 
+    /** Copia con otros datos de contacto; el resto de la cuenta no cambia. */
+    public User withContact(ContactData newContact) {
+        return new User(id, username, passwordHash, personal, newContact, status, createdAt);
+    }
+
     @Override
     public String toString() {
         // Nunca se imprime el hash ni datos personales (esto puede terminar en un log).
