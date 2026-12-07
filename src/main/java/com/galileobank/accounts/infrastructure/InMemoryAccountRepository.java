@@ -3,11 +3,14 @@ package com.galileobank.accounts.infrastructure;
 import com.galileobank.accounts.application.AccountRepository;
 import com.galileobank.accounts.domain.Account;
 import com.galileobank.accounts.domain.AccountType;
+import com.galileobank.shared.domain.NotFoundException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
@@ -39,5 +42,25 @@ class InMemoryAccountRepository implements AccountRepository {
     @Override
     public boolean existsByNumber(String number) {
         return accounts.values().stream().anyMatch(a -> a.number().equals(number));
+    }
+
+    @Override
+    public Optional<Account> findById(UUID id) {
+        return Optional.ofNullable(accounts.get(id));
+    }
+
+    @Override
+    public Optional<Account> findByNumber(String number) {
+        return accounts.values().stream().filter(a -> a.number().equals(number)).findFirst();
+    }
+
+    @Override
+    public Account update(UUID accountId, UnaryOperator<Account> change) {
+        // compute es atómico por clave: si change lanza, el valor anterior se conserva.
+        Account updated = accounts.computeIfPresent(accountId, (id, current) -> change.apply(current));
+        if (updated == null) {
+            throw new NotFoundException("CUENTA_NO_ENCONTRADA", "No encontramos la cuenta.");
+        }
+        return updated;
     }
 }

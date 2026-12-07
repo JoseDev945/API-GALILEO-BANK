@@ -33,15 +33,18 @@ public class UpdateContactUseCase {
             }
         }
 
-        ContactData updated = new ContactData(
+        // El cambio se aplica sobre la cuenta tal como está en el momento de guardar (atómico): así no pisa, por
+        // ejemplo, una contraseña que se cambió mientras tanto.
+        return users.update(user.id(), latest -> latest.withContact(merge(latest.contact(), command)));
+    }
+
+    private static ContactData merge(ContactData current, UpdateContactCommand command) {
+        return new ContactData(
                 command.correo() != null ? command.correo() : current.correo(),
                 command.codigoPais() != null ? command.codigoPais() : current.codigoPais(),
                 command.celular() != null ? command.celular() : current.celular(),
                 current.provincia(),
                 current.distrito(),
                 command.direccion() != null ? command.direccion() : current.direccion());
-        User saved = user.withContact(updated);
-        users.save(saved);
-        return saved;
     }
 }
