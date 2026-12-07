@@ -14,7 +14,7 @@ public class CancelScheduledPaymentUseCase {
 
     /** Un pago ajeno responde igual que uno inexistente ({@code PAGO_NO_ENCONTRADO}). */
     public void execute(UUID ownerId, UUID paymentId) {
-        if (!payments.deleteByIdAndOwner(paymentId, ownerId)) {
+        if (payments.removeByIdAndOwner(paymentId, ownerId).isEmpty()) {
             throw PaymentErrors.notFound();
         }
     }

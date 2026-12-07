@@ -13,9 +13,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.galileobank.payments.application.CancelScheduledPaymentUseCase;
 import com.galileobank.payments.application.ListPaymentCategoriesUseCase;
 import com.galileobank.payments.application.ListUpcomingPaymentsUseCase;
+import com.galileobank.payments.application.PayScheduledPaymentUseCase;
 import com.galileobank.payments.application.SchedulePaymentUseCase;
 import com.galileobank.payments.domain.PaymentCategory;
 import com.galileobank.payments.domain.PaymentErrors;
+import com.galileobank.payments.domain.PaymentReceipt;
 import com.galileobank.payments.domain.ScheduledPayment;
 import com.galileobank.shared.domain.Money;
 import io.micrometer.tracing.Tracer;
@@ -71,6 +73,9 @@ class PagosControllerTest {
 
     @MockitoBean
     private CancelScheduledPaymentUseCase cancel;
+
+    @MockitoBean
+    private PayScheduledPaymentUseCase pay;
 
     @MockitoBean
     private Tracer tracer;
@@ -156,6 +161,38 @@ class PagosControllerTest {
                 "{}", "")) {
             programar(json).andExpect(status().isBadRequest());
         }
+    }
+
+    @Test
+    void pagarDevuelveElComprobanteYUsaElClienteDelToken() throws Exception {
+        UUID cuenta = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-0000000000a1");
+        when(pay.execute(OWNER, ID, cuenta)).thenReturn(new PaymentReceipt(
+                ID, "Electricidad", "NIS-0045123", Money.of("38.75"), cuenta, Instant.parse("2026-12-06T15:42:10Z")));
+
+        mockMvc.perform(post(URL + "/programados/" + ID + "/pagar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"origenId\":\"" + cuenta + "\"}").principal(OWNER::toString))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(ID.toString()))
+                .andExpect(jsonPath("$.titulo").value("Electricidad"))
+                .andExpect(jsonPath("$.referencia").value("NIS-0045123"))
+                .andExpect(jsonPath("$.monto").value(38.75))
+                .andExpect(jsonPath("$.origenId").value(cuenta.toString()))
+                .andExpect(jsonPath("$.fecha").value("2026-12-06T15:42:10Z"));
+    }
+
+    @Test
+    void pagarConOrigenInvalidoOReglaDeNegocioFalla() throws Exception {
+        for (String json : List.of("{}", "{\"origenId\":\"\"}", "{\"origenId\":\"" + "-".repeat(36) + "\"}",
+                "{\"origenId\":\"no-es-un-uuid\"}", "")) {
+            mockMvc.perform(post(URL + "/programados/" + ID + "/pagar").contentType(MediaType.APPLICATION_JSON)
+                    .content(json).principal(OWNER::toString)).andExpect(status().isBadRequest());
+        }
+        when(pay.execute(any(), any(), any())).thenThrow(
+                new com.galileobank.shared.domain.BusinessRuleException("SALDO_INSUFICIENTE", "no alcanza"));
+        mockMvc.perform(post(URL + "/programados/" + ID + "/pagar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"origenId\":\"" + UUID.randomUUID() + "\"}").principal(OWNER::toString))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("SALDO_INSUFICIENTE"));
     }
 
     @Test

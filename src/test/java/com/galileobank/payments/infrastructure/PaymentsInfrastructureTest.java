@@ -40,16 +40,41 @@ class PaymentsInfrastructureTest {
     }
 
     @Test
-    void soloElDuenoPuedeBorrarYBorrarDosVecesDiceQueNoEstaba() {
+    void soloElDuenoPuedeQuitarloYQuitarloDosVecesDiceQueNoEstaba() {
         ScheduledPayment payment = payment(ANA, "x", 10);
         repository.save(payment);
 
-        assertThat(repository.deleteByIdAndOwner(payment.id(), LUIS)).isFalse();
+        assertThat(repository.removeByIdAndOwner(payment.id(), LUIS)).isEmpty();
         assertThat(repository.findByOwner(ANA)).containsExactly(payment); // intacto
-        assertThat(repository.deleteByIdAndOwner(payment.id(), ANA)).isTrue();
-        assertThat(repository.deleteByIdAndOwner(payment.id(), ANA)).isFalse();
+        assertThat(repository.removeByIdAndOwner(payment.id(), ANA)).contains(payment);
+        assertThat(repository.removeByIdAndOwner(payment.id(), ANA)).isEmpty();
         assertThat(repository.findByOwner(ANA)).isEmpty();
-        assertThat(repository.deleteByIdAndOwner(UUID.randomUUID(), ANA)).isFalse();
+        assertThat(repository.removeByIdAndOwner(UUID.randomUUID(), ANA)).isEmpty();
+    }
+
+    @Test
+    void conMuchasPeticionesSimultaneasSoloUnaSeLlevaElPago() throws Exception {
+        for (int vuelta = 0; vuelta < 100; vuelta++) {
+            ScheduledPayment payment = payment(ANA, "x", 10);
+            repository.save(payment);
+            java.util.concurrent.CountDownLatch salida = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicInteger ganadoras = new java.util.concurrent.atomic.AtomicInteger();
+
+            try (var pool = java.util.concurrent.Executors.newFixedThreadPool(8)) {
+                for (int i = 0; i < 8; i++) {
+                    pool.submit(() -> {
+                        salida.await();
+                        if (repository.removeByIdAndOwner(payment.id(), ANA).isPresent()) {
+                            ganadoras.incrementAndGet();
+                        }
+                        return null;
+                    });
+                }
+                salida.countDown();
+            }
+
+            assertThat(ganadoras.get()).as("vuelta %d", vuelta).isEqualTo(1);
+        }
     }
 
     @Test

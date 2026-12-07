@@ -10,12 +10,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.galileobank.accounts.application.AccountRepository;
+import com.galileobank.accounts.domain.Account;
+import com.galileobank.accounts.domain.AccountType;
 import com.galileobank.identity.application.VerificationEmailSender;
 import com.galileobank.identity.domain.Email;
+import com.galileobank.shared.domain.Money;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Base64;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +42,9 @@ class PagosIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private AccountRepository accounts;
 
     @MockitoBean
     private VerificationEmailSender emailSender;
@@ -134,6 +143,73 @@ class PagosIntegrationTest {
         // No se puede distinguir «no es tuyo» de «no existe».
         assertThat((String) JsonPath.read(ajeno, "$.detail")).isEqualTo(JsonPath.read(inexistente, "$.detail"));
         proximos(tokenAna).andExpect(jsonPath("$.length()").value(1)); // el de Ana sigue ahí
+    }
+
+    private Account ahorrosDe(String token) {
+        String payload = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]), StandardCharsets.UTF_8);
+        UUID cliente = UUID.fromString(JsonPath.read(payload, "$.sub"));
+        return accounts.findByOwner(cliente).stream()
+                .filter(a -> a.type() == AccountType.AHORROS).findFirst().orElseThrow();
+    }
+
+    private ResultActions pagar(String token, String pagoId, UUID origen) throws Exception {
+        return mockMvc.perform(post(URL + "/programados/" + pagoId + "/pagar")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"origenId\":\"" + origen + "\"}"));
+    }
+
+    private String programarYDevolverId(String token) throws Exception {
+        String creado = programar(token, "electricidad", "38.75", hoyEnPanama(3)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return JsonPath.read(creado, "$.id");
+    }
+
+    @Test
+    void pagarDescuentaElSaldoAsientaElMovimientoYSoloCobraUnaVez() throws Exception {
+        String token = abrirSesion("pagos.cobra", "8-1170-1170");
+        Account cuenta = ahorrosDe(token);
+        accounts.update(cuenta.id(), a -> a.credit(Money.of("100.00")));
+        String id = programarYDevolverId(token);
+
+        pagar(token, id, cuenta.id()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.titulo").value("Electricidad"))
+                .andExpect(jsonPath("$.monto").value(38.75))
+                .andExpect(jsonPath("$.origenId").value(cuenta.id().toString()));
+
+        assertThat(accounts.findById(cuenta.id()).orElseThrow().balance()).isEqualTo(Money.of("61.25"));
+        proximos(token).andExpect(jsonPath("$.length()").value(0));
+        String movimientos = mockMvc.perform(get("/api/v1/movimientos").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat((String) JsonPath.read(movimientos, "$[0].titulo")).isEqualTo("Pago de Electricidad");
+        assertThat((String) JsonPath.read(movimientos, "$[0].categoria")).isEqualTo("Servicios");
+        assertThat(JsonPath.<Number>read(movimientos, "$[0].monto").doubleValue()).isEqualTo(-38.75);
+        mockMvc.perform(get("/api/v1/notificaciones").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(jsonPath("$[0].titulo").value("Cargo en tu cuenta"));
+
+        // El segundo toque del botón no vuelve a cobrar.
+        pagar(token, id, cuenta.id()).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAGO_NO_ENCONTRADO"));
+        assertThat(accounts.findById(cuenta.id()).orElseThrow().balance()).isEqualTo(Money.of("61.25"));
+    }
+
+    @Test
+    void sinSaldoOConOrigenAjenoNoSeCobraYElPagoSigueEnLaLista() throws Exception {
+        String token = abrirSesion("pagos.sinsaldo", "8-1180-1180");
+        String tokenOtro = abrirSesion("pagos.ajena", "8-1190-1190");
+        Account cuenta = ahorrosDe(token);
+        Account ajena = ahorrosDe(tokenOtro);
+        accounts.update(ajena.id(), a -> a.credit(Money.of("500.00")));
+        String id = programarYDevolverId(token);
+
+        pagar(token, id, cuenta.id()).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("SALDO_INSUFICIENTE"));
+        pagar(token, id, ajena.id()).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("CUENTA_ORIGEN_INVALIDA"));
+
+        assertThat(accounts.findById(ajena.id()).orElseThrow().balance()).isEqualTo(Money.of("500.00"));
+        proximos(token).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(id));
+        // Y el pago de otro cliente no se puede cobrar aunque se tenga saldo.
+        pagar(tokenOtro, id, ajena.id()).andExpect(status().isNotFound());
+        assertThat(accounts.findById(ajena.id()).orElseThrow().balance()).isEqualTo(Money.of("500.00"));
     }
 
     @Test

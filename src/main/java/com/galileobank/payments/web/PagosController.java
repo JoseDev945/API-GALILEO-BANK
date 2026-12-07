@@ -3,6 +3,7 @@ package com.galileobank.payments.web;
 import com.galileobank.payments.application.CancelScheduledPaymentUseCase;
 import com.galileobank.payments.application.ListPaymentCategoriesUseCase;
 import com.galileobank.payments.application.ListUpcomingPaymentsUseCase;
+import com.galileobank.payments.application.PayScheduledPaymentUseCase;
 import com.galileobank.payments.application.SchedulePaymentUseCase;
 import com.galileobank.shared.web.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,15 +39,18 @@ public class PagosController {
     private final ListUpcomingPaymentsUseCase listUpcoming;
     private final SchedulePaymentUseCase schedule;
     private final CancelScheduledPaymentUseCase cancel;
+    private final PayScheduledPaymentUseCase pay;
     private final Clock clock;
 
     public PagosController(
             ListPaymentCategoriesUseCase listCategories, ListUpcomingPaymentsUseCase listUpcoming,
-            SchedulePaymentUseCase schedule, CancelScheduledPaymentUseCase cancel, Clock clock) {
+            SchedulePaymentUseCase schedule, CancelScheduledPaymentUseCase cancel, PayScheduledPaymentUseCase pay,
+            Clock clock) {
         this.listCategories = listCategories;
         this.listUpcoming = listUpcoming;
         this.schedule = schedule;
         this.cancel = cancel;
+        this.pay = pay;
         this.clock = clock;
     }
 
@@ -99,5 +103,25 @@ public class PagosController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public void cancelar(Principal principal, @PathVariable UUID id) {
         cancel.execute(AuthenticatedUser.idOf(principal), id);
+    }
+
+    @PostMapping("/programados/{id}/pagar")
+    @Operation(summary = "Pagar un pago programado",
+            description = """
+                    Cobra el pago de una cuenta de depósito del cliente autenticado y lo asienta en sus movimientos.
+                    Es **definitivo**. Si el saldo no alcanza no se cobra nada y el pago sigue en «Próximos pagos».
+                    Si se toca dos veces, solo se cobra una: la otra responde `404`.""")
+    @ApiResponse(responseCode = "200", description = "Pago cobrado; devuelve el comprobante")
+    @ApiResponse(responseCode = "400", description = "Datos inválidos (`VALIDACION_FALLIDA`)",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "401", description = "Sin token o token vencido (`NO_AUTENTICADO`)",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "No existe, no es tuyo o ya se cobró (`PAGO_NO_ENCONTRADO`)",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "422", description = "Regla de negocio: `SALDO_INSUFICIENTE` o `CUENTA_ORIGEN_INVALIDA`",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    public PagoRealizadoResponse pagar(
+            Principal principal, @PathVariable UUID id, @Valid @RequestBody PagarPagoRequest request) {
+        return PagoRealizadoResponse.from(pay.execute(AuthenticatedUser.idOf(principal), id, request.accountId()));
     }
 }
