@@ -3,6 +3,7 @@ package com.galileobank.movements.infrastructure;
 import com.galileobank.movements.application.ListMovementsUseCase;
 import com.galileobank.movements.application.MovementRepository;
 import com.galileobank.movements.application.RecordMovementUseCase;
+import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
@@ -13,8 +14,9 @@ import org.springframework.context.annotation.Configuration;
 class MovementsConfig {
 
     @Bean
-    RecordMovementUseCase recordMovementUseCase(MovementRepository movements, IdGenerator ids, Clock clock) {
-        return new RecordMovementUseCase(movements, ids, clock);
+    RecordMovementUseCase recordMovementUseCase(
+            MovementRepository movements, IdGenerator ids, EventPublisher events, Clock clock) {
+        return new RecordMovementUseCase(movements, ids, events, clock);
     }
 
     @Bean
