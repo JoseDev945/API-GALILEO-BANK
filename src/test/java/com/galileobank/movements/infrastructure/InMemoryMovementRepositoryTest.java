@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.galileobank.movements.domain.Movement;
 import com.galileobank.shared.domain.Money;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -45,13 +44,35 @@ class InMemoryMovementRepositoryTest {
     }
 
     @Test
-    void siHayVariosEnElMismoInstanteElOrdenEsEstable() {
-        Movement a = guardar(ANA, AHORROS, "a", "2026-12-06T10:00:00Z");
-        Movement b = guardar(ANA, AHORROS, "b", "2026-12-06T10:00:00Z");
+    void siHayVariosEnElMismoInstanteElUltimoAsentadoVaPrimero() {
+        // Se repite muchas veces: los ids son aleatorios, así que un desempate por id fallaría al azar.
+        for (int i = 0; i < 200; i++) {
+            InMemoryMovementRepository fresh = new InMemoryMovementRepository();
+            Movement a = movimiento("a");
+            Movement b = movimiento("b");
+            Movement c = movimiento("c");
+            fresh.save(a);
+            fresh.save(b);
+            fresh.save(c);
 
-        List<Movement> first = repository.findByOwner(ANA, null);
-        assertThat(first).containsExactlyInAnyOrder(a, b);
-        assertThat(repository.findByOwner(ANA, null)).isEqualTo(first);
+            assertThat(fresh.findByOwner(ANA, null)).containsExactly(c, b, a);
+        }
+    }
+
+    @Test
+    void guardarDeNuevoUnMovimientoNoLoCambiaDeLugar() {
+        Movement a = movimiento("a");
+        Movement b = movimiento("b");
+        repository.save(a);
+        repository.save(b);
+        repository.save(a);
+
+        assertThat(repository.findByOwner(ANA, null)).containsExactly(b, a);
+    }
+
+    private static Movement movimiento(String title) {
+        return new Movement(UUID.randomUUID(), ANA, AHORROS, title, "Débito", Money.of("-1"),
+                Instant.parse("2026-12-06T10:00:00Z"));
     }
 
     @Test

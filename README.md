@@ -169,7 +169,32 @@ Parámetros opcionales: `cuentaId` (el `id` de `/cuentas`) y `filtro` = `todos` 
 - `grupo` ("Hoy", "Ayer", "1 de diciembre", y "1 de diciembre de 2025" si es de otro año) lo calcula la API en **hora de Panamá**, no en UTC, para que una compra de las 9 p. m. no caiga en el día equivocado.
 - El id del cliente sale siempre del token; pedir la `cuentaId` de otro cliente devuelve lista vacía, sin delatar que existe.
 - El módulo no conoce las clases de `accounts`: guarda el id de la cuenta como referencia. Otros módulos (transferencias, pagos, tarjetas) asientan movimientos con `RecordMovementUseCase`, que pone la hora del servidor.
-- Pendiente: nada crea movimientos todavía (llegarán con transferencias y pagos), así que por ahora la lista viene vacía; y no hay paginación.
+- Los movimientos del mismo instante salen con el último asentado primero (el orden de llegada, no el id: los UUIDv7 son aleatorios dentro del mismo milisegundo).
+- Los crean las transferencias; pagos y tarjetas se sumarán. Todavía no hay paginación.
+
+## Módulo `transfers` (transferencias)
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/v1/transferencias` | Ejecuta una transferencia y devuelve el comprobante (`201`) |
+| `GET /api/v1/transferencias/comisiones` | Comisión de cada modo, para mostrarla antes de confirmar: `propias` 0.00, `terceros` 0.00, `otros` 0.25 |
+
+Cuerpo del `POST`: `modo` (`propias`, `terceros` u `otros`), `origenId` (el `id` de `/cuentas`), `destino`, `monto` (USD, hasta 2 decimales, mayor que 0) y `concepto` (opcional, hasta 140). **Qué es `destino` depende del modo** (el front hoy manda un texto libre; debe cambiar a esto):
+
+| Modo | `destino` |
+|---|---|
+| `propias` | el `id` de otra cuenta tuya |
+| `terceros` | el número de cuenta de 10 dígitos de otro cliente de Galileo BANK |
+| `otros` | texto del destino en el otro banco (3 a 60 caracteres) |
+
+Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de ahorros •••• 4821», o el texto del otro banco), `monto`, `concepto`, `comision`, `total` (monto + comisión), `referencia` (`GB` + 8 dígitos) y `fecha`.
+
+- La **comisión la fija el servidor** según el modo; el cliente no puede mandarla. El origen paga `monto + comision`; el destino recibe `monto`.
+- Solo se puede enviar desde cuentas de **depósito** propias (no desde la tarjeta). El saldo se comprueba **dentro** de la operación atómica de `accounts` (`AccountRepository.update`), así que cien transferencias simultáneas nunca gastan el mismo saldo dos veces.
+- Errores `422`: `SALDO_INSUFICIENTE`, `CUENTA_ORIGEN_INVALIDA` y `DESTINO_NO_VALIDO`. Este último es **el mismo** para destino inexistente, de tarjeta, igual al origen o mal formado: no sirve para adivinar números de cuenta, y el número completo de un tercero nunca se guarda ni se devuelve.
+- Cada transferencia asienta sus movimientos: una línea para quien paga (`monto + comision`) y, si el destino es de Galileo BANK, «Transferencia recibida» para quien recibe.
+- `accounts` expone `MoveFundsUseCase` (mover dinero entre cuentas) como puerta de entrada para este módulo y para los pagos.
+- Pendiente: **no hay forma de ingresar dinero** (depósitos), así que toda cuenta nace en 0 y toda transferencia responde `SALDO_INSUFICIENTE` hasta que existan; no hay `Idempotency-Key` (un doble toque del botón ejecuta dos veces); sin límite por transferencia ni por día; y mientras la persistencia sea en memoria, la transferencia no es transaccional entre cuentas y movimientos (con SQL Server debe ir en una sola transacción).
 
 ## Formato de errores
 
