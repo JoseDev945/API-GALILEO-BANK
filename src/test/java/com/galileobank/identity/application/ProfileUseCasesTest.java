@@ -6,6 +6,7 @@ import static com.galileobank.identity.IdentityFixtures.personal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,9 +18,9 @@ import com.galileobank.shared.domain.ConflictException;
 import com.galileobank.shared.domain.NotFoundException;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -31,6 +32,12 @@ class ProfileUseCasesTest {
     @Mock UserRepository users;
 
     private final User ana = User.register(ID, "ana.morales", "hash", personal(), contact(), NOW).activate();
+
+    /** El repositorio real aplica el cambio de forma atómica sobre lo guardado; aquí lo simulamos sobre `ana`. */
+    @SuppressWarnings("unchecked")
+    private void applyUpdates() {
+        when(users.update(eq(ID), any())).thenAnswer(inv -> ((UnaryOperator<User>) inv.getArgument(1)).apply(ana));
+    }
 
     @Test
     void devuelveElPerfilDelCliente() {
@@ -67,6 +74,7 @@ class ProfileUseCasesTest {
     @Test
     void cambiaSoloLosCamposEnviadosYConservaElResto() {
         when(users.findById(ID)).thenReturn(Optional.of(ana));
+        applyUpdates();
         UpdateContactCommand command = new UpdateContactCommand(ID, null, null, "6999-0000", null);
 
         User result = new UpdateContactUseCase(users).execute(command);
@@ -76,9 +84,8 @@ class ProfileUseCasesTest {
         assertThat(c.correo()).isEqualTo(contact().correo());
         assertThat(c.direccion()).isEqualTo(contact().direccion());
         assertThat(c.provincia()).isEqualTo(contact().provincia()); // provincia y distrito no se editan aquí
-        ArgumentCaptor<User> guardado = ArgumentCaptor.forClass(User.class);
-        verify(users).save(guardado.capture());
-        assertThat(guardado.getValue()).isEqualTo(result);
+        verify(users).update(eq(ID), any());
+        assertThat(result.passwordHash()).isEqualTo(ana.passwordHash()); // la contraseña no se toca
         assertThat(result.personal()).isEqualTo(ana.personal());
         assertThat(result.username()).isEqualTo(ana.username());
     }
@@ -88,6 +95,7 @@ class ProfileUseCasesTest {
         Email nuevo = new Email("ana.nueva@correo.com");
         when(users.findById(ID)).thenReturn(Optional.of(ana));
         when(users.findByEmail(nuevo)).thenReturn(Optional.empty());
+        applyUpdates();
 
         User result = new UpdateContactUseCase(users).execute(new UpdateContactCommand(ID, nuevo, "+1", null, "Otra calle"));
 
@@ -107,16 +115,17 @@ class ProfileUseCasesTest {
         assertThatThrownBy(() -> new UpdateContactUseCase(users).execute(new UpdateContactCommand(ID, ocupado, null, null, null)))
                 .isInstanceOf(ConflictException.class)
                 .extracting("code").isEqualTo("CORREO_YA_REGISTRADO");
-        verify(users, never()).save(any());
+        verify(users, never()).update(any(), any());
     }
 
     @Test
     void repetirSuPropioCorreoNoEsUnConflicto() {
         when(users.findById(ID)).thenReturn(Optional.of(ana));
+        applyUpdates();
 
         new UpdateContactUseCase(users).execute(new UpdateContactCommand(ID, contact().correo(), null, null, null));
 
-        verify(users).save(any());
+        verify(users).update(eq(ID), any());
         verify(users, never()).findByEmail(any()); // ni siquiera hace falta consultar
     }
 

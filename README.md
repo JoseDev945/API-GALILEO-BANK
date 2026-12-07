@@ -116,6 +116,19 @@ Perfil (requiere token; el cliente sale del `sub` del JWT, nunca de la URL):
 Los datos personales (nombre, documento, nacimiento) no se editan desde la app. Cambiar el correo aún no exige confirmar el
 correo nuevo con un código: mejora pendiente.
 
+### Seguridad de la cuenta
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/seguridad` | `biometria`, `dosPasos`, `alertasAcceso`, `ultimoCambioClave` (instante) y `ultimoCambioClaveTexto` («hoy», «hace 3 meses»…). Si nunca cambió la clave vale la fecha de alta |
+| `PATCH /api/v1/seguridad` | Cambia solo los interruptores enviados; un cuerpo vacío es `400`. Predeterminado: huella y alertas encendidas, dos pasos apagado |
+| `POST /api/v1/seguridad/cambiar-clave` | `{ "actual", "nueva" }` (nueva de 8 a 64 caracteres). `204`. Errores: `422 CLAVE_ACTUAL_INCORRECTA`, `422 CLAVE_NUEVA_IGUAL`, `429 DEMASIADOS_INTENTOS_CLAVE` |
+
+- La clave actual es obligatoria: un token robado, por sí solo, no basta para quedarse con la cuenta. Los intentos cuentan contra un límite propio por cliente (el mismo máximo y ventana que el login, con otra clave de contador) **antes** de comparar. El error de clave actual es `422` y no `401` a propósito: el front trata un 401 como sesión vencida.
+- Cambiar la clave publica `PasswordChanged` (sin datos sensibles) y `notifications` crea el aviso de seguridad «Contraseña actualizada» (si el cliente no apagó esa categoría).
+- Los cambios de cuenta usan `UserRepository.update` (atómico): un cambio de contacto simultáneo ya no puede devolver la contraseña vieja al guardar su copia.
+- **Pendiente, a tener en cuenta:** `dosPasos` hoy **solo se guarda**: el inicio de sesión todavía no exige un segundo paso, así que no protege nada hasta que se implemente; `biometria` la resuelve el teléfono; las sesiones ya abiertas siguen valiendo hasta que venza su token (la lista de dispositivos y su revocación van en la siguiente tarea).
+
 ## Módulo `support` (ayuda)
 
 | Endpoint | Qué hace |
@@ -207,17 +220,6 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 - **Solo se guardan los últimos 4 dígitos.** El número completo lo maneja el procesador de tarjetas y no debe existir en nuestra base de datos ni en los logs.
 - El id del cliente sale siempre del token. El `PATCH` es atómico (`CardRepository.update`): dos cambios simultáneos de interruptores distintos no se pisan.
 - Pendiente: la tarjeta de **crédito** (el modelo y la respuesta ya la soportan, pero nada la emite: llegará con la solicitud de productos) y los demás interruptores no se aplican todavía a compras reales porque aún no hay compras.
-
-## Módulo `cards` (tarjetas)
-
-| Endpoint | Qué hace |
-|---|---|
-| `GET /api/v1/tarjetas` | Tarjetas del cliente: `id`, `tipo` (`debito`/`credito`), `red`, `ultimos4`, `titular`, `vence`, `bloqueada`, `comprasEnLinea`, `internacional` |
-| `PATCH /api/v1/tarjetas/{id}` | Cambia solo los interruptores enviados (`bloqueada`, `comprasEnLinea`, `internacional`); un cuerpo vacío responde `400` |
-
-- La tarjeta de débito se emite sola al activarse el cliente (escucha `UserActivated`). El nombre del titular lo pide a `identity` por un puerto (`HolderNameProvider`), sin tocar sus clases.
-- Solo se guardan los **últimos 4 dígitos**: nunca el número completo ni el CVV. La tarjeta de otro cliente responde `404 TARJETA_NO_ENCONTRADA`, igual que una inexistente.
-- La de crédito existe en el modelo pero nada la emite todavía (llegará con la solicitud de productos).
 
 ## Módulo `notifications` (notificaciones)
 
