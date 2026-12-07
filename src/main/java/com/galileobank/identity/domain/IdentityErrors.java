@@ -101,4 +101,15 @@ public final class IdentityErrors {
         return new RateLimitedException("REENVIO_MUY_PRONTO",
                 "Espera " + Math.max(1, wait.toSeconds()) + " segundos antes de pedir otro código.", wait);
     }
+
+    /** Mismo error si el dispositivo no existe o es de otro cliente: no revela qué sesiones existen. */
+    public static NotFoundException deviceNotFound() {
+        return new NotFoundException("DISPOSITIVO_NO_ENCONTRADO", "No encontramos ese dispositivo.");
+    }
+
+    /** La sesión del propio dispositivo no se cierra desde la lista: para eso está «cerrar sesión». */
+    public static BusinessRuleException currentDevice() {
+        return new BusinessRuleException("DISPOSITIVO_ACTUAL",
+                "Este es el dispositivo que estás usando. Para salir, cierra sesión.");
+    }
 }

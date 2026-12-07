@@ -35,6 +35,7 @@ import org.mockito.ArgumentCaptor;
 class SecurityUseCasesTest {
 
     private static final UUID ID = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-7c8d9e0f1a2b");
+    private static final UUID SESSION = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-0000000000f1");
     private static final Instant CHANGED = Instant.parse("2026-12-06T15:42:10Z");
 
     private final UserRepository users = mock(UserRepository.class);
@@ -42,9 +43,10 @@ class SecurityUseCasesTest {
     private final SecretHasher hasher = mock(SecretHasher.class);
     private final LoginAttemptLimiter limiter = mock(LoginAttemptLimiter.class);
     private final EventPublisher events = mock(EventPublisher.class);
+    private final SessionRepository sessions = mock(SessionRepository.class);
     private final User ana = User.register(ID, "ana.morales", "hash-viejo", personal(), contact(), NOW).activate();
     private final ChangePasswordUseCase change = new ChangePasswordUseCase(
-            users, profiles, hasher, limiter, events, Clock.fixed(CHANGED, ZoneOffset.UTC));
+            users, profiles, sessions, hasher, limiter, events, Clock.fixed(CHANGED, ZoneOffset.UTC));
 
     @Test
     void sinCambiosLaFechaDeLaClaveEsLaDeAltaYConCambiosLaDelCambio() {
@@ -86,13 +88,14 @@ class SecurityUseCasesTest {
         when(hasher.hash("Nueva-12345")).thenReturn("hash-nuevo");
         when(limiter.registerAttempt(any())).thenReturn(Optional.empty());
 
-        change.execute(ID, "Actual-123", "Nueva-12345");
+        change.execute(ID, SESSION, "Actual-123", "Nueva-12345");
 
         ArgumentCaptor<UnaryOperator<User>> userChange = ArgumentCaptor.forClass(UnaryOperator.class);
         ArgumentCaptor<UnaryOperator<SecurityProfile>> profileChange = ArgumentCaptor.forClass(UnaryOperator.class);
-        var order = inOrder(users, profiles, limiter, events);
+        var order = inOrder(users, profiles, sessions, limiter, events);
         order.verify(users).update(eq(ID), userChange.capture());
         order.verify(profiles).update(eq(ID), profileChange.capture());
+        order.verify(sessions).removeAllExcept(ID, SESSION); // las demás sesiones se cierran
         order.verify(limiter).reset("cambio-clave:" + ID);
         order.verify(events).publish(new PasswordChanged(ID, CHANGED));
         assertThat(userChange.getValue().apply(ana).passwordHash()).isEqualTo("hash-nuevo");
@@ -105,10 +108,11 @@ class SecurityUseCasesTest {
         when(hasher.matches("mala", "hash-viejo")).thenReturn(false);
         when(limiter.registerAttempt(any())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> change.execute(ID, "mala", "Nueva-12345"))
+        assertThatThrownBy(() -> change.execute(ID, SESSION, "mala", "Nueva-12345"))
                 .isInstanceOfSatisfying(BusinessRuleException.class,
                         e -> assertThat(e.code()).isEqualTo("CLAVE_ACTUAL_INCORRECTA"));
         verify(users, never()).update(any(), any());
+        verify(sessions, never()).removeAllExcept(any(), any());
         verify(limiter, never()).reset(any()); // el fallo sigue contando
         verify(events, never()).publish(any());
     }
@@ -119,17 +123,18 @@ class SecurityUseCasesTest {
         when(hasher.matches("Misma-12345", "hash-viejo")).thenReturn(true);
         when(limiter.registerAttempt(any())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> change.execute(ID, "Misma-12345", "Misma-12345"))
+        assertThatThrownBy(() -> change.execute(ID, SESSION, "Misma-12345", "Misma-12345"))
                 .isInstanceOfSatisfying(BusinessRuleException.class,
                         e -> assertThat(e.code()).isEqualTo("CLAVE_NUEVA_IGUAL"));
         verify(users, never()).update(any(), any());
+        verify(sessions, never()).removeAllExcept(any(), any());
     }
 
     @Test
     void pasadoElLimiteDeIntentosSeRespondeAntesDeMirarLaClave() {
         when(limiter.registerAttempt("cambio-clave:" + ID)).thenReturn(Optional.of(Duration.ofSeconds(30)));
 
-        assertThatThrownBy(() -> change.execute(ID, "x", "Nueva-12345"))
+        assertThatThrownBy(() -> change.execute(ID, SESSION, "x", "Nueva-12345"))
                 .isInstanceOfSatisfying(RateLimitedException.class,
                         e -> assertThat(e.code()).isEqualTo("DEMASIADOS_INTENTOS_CLAVE"));
         verify(users, never()).findById(any());
@@ -141,6 +146,6 @@ class SecurityUseCasesTest {
         when(limiter.registerAttempt(any())).thenReturn(Optional.empty());
         when(users.findById(ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> change.execute(ID, "x", "Nueva-12345")).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> change.execute(ID, SESSION, "x", "Nueva-12345")).isInstanceOf(NotFoundException.class);
     }
 }

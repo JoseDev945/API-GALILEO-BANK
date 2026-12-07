@@ -19,9 +19,9 @@ public record LoginRequest(
         @Schema(example = "Contraseña-123", format = "password")
         @NotBlank(message = "es obligatorio") @Size(max = 64, message = "es demasiado larga") String clave) {
 
-    LoginCommand toCommand() {
+    LoginCommand toCommand(String userAgent) {
         // El usuario no distingue mayúsculas, igual que en el registro.
-        return new LoginCommand(usuario.trim().toLowerCase(Locale.ROOT), clave);
+        return new LoginCommand(usuario.trim().toLowerCase(Locale.ROOT), clave, userAgent);
     }
 
     @Override

@@ -12,11 +12,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.galileobank.identity.domain.Session;
 import com.galileobank.identity.domain.User;
+import org.mockito.ArgumentCaptor;
 import com.galileobank.shared.domain.ForbiddenException;
 import com.galileobank.shared.domain.RateLimitedException;
 import com.galileobank.shared.domain.UnauthorizedException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,11 +34,13 @@ class LoginUseCaseTest {
 
     private static final LoginCommand COMMAND = new LoginCommand("ana.morales", "Contraseña-123");
     private static final AccessToken TOKEN = new AccessToken("jwt", 3600);
+    private static final UUID SESSION_ID = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-0000000000f1");
 
     @Mock UserRepository users;
     @Mock SecretHasher hasher;
     @Mock TokenIssuer tokens;
     @Mock LoginAttemptLimiter limiter;
+    @Mock SessionRepository sessions;
 
     private LoginUseCase useCase;
 
@@ -43,7 +49,7 @@ class LoginUseCaseTest {
         when(hasher.hash("contraseña-señuelo-sin-uso")).thenReturn("hash-señuelo");
         // Por defecto el límite no bloquea; las pruebas de H-03 lo sobrescriben.
         lenient().when(limiter.registerAttempt(any())).thenReturn(Optional.empty());
-        useCase = new LoginUseCase(users, hasher, tokens, limiter);
+        useCase = new LoginUseCase(users, hasher, tokens, limiter, sessions, () -> SESSION_ID, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static User cuenta() {
@@ -55,10 +61,32 @@ class LoginUseCaseTest {
         User activa = cuenta().activate();
         when(users.findByUsername("ana.morales")).thenReturn(Optional.of(activa));
         when(hasher.matches("Contraseña-123", "hash-clave")).thenReturn(true);
-        when(tokens.issue(activa)).thenReturn(TOKEN);
+        when(tokens.issue(activa, SESSION_ID)).thenReturn(TOKEN);
 
         assertThat(useCase.execute(COMMAND)).isEqualTo(TOKEN);
     }
+
+    @Test
+    void cadaInicioDeSesionAbreUnaSesionConElDispositivoYLaVigenciaDelToken() {
+        User activa = cuenta().activate();
+        when(users.findByUsername("ana.morales")).thenReturn(Optional.of(activa));
+        when(hasher.matches("Contraseña-123", "hash-clave")).thenReturn(true);
+        when(tokens.issue(activa, SESSION_ID)).thenReturn(TOKEN);
+        String chromeAndroid = "Mozilla/5.0 (Linux; Android 14; SM-A546B) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36";
+
+        useCase.execute(new LoginCommand("ana.morales", "Contraseña-123", chromeAndroid));
+
+        ArgumentCaptor<Session> saved = ArgumentCaptor.forClass(Session.class);
+        verify(sessions).save(saved.capture());
+        assertThat(saved.getValue().id()).isEqualTo(SESSION_ID);
+        assertThat(saved.getValue().userId()).isEqualTo(activa.id());
+        assertThat(saved.getValue().deviceName()).isEqualTo("Chrome en Android");
+        assertThat(saved.getValue().mobile()).isTrue();
+        assertThat(saved.getValue().createdAt()).isEqualTo(NOW);
+        assertThat(saved.getValue().expiresAt()).isEqualTo(NOW.plusSeconds(3600));
+        verify(sessions).prune(activa.id(), NOW, LoginUseCase.MAX_SESSIONS_PER_USER);
+    }
+
 
     @Test
     void unaClaveIncorrectaDaCredencialesInvalidasSinEmitirToken() {
@@ -92,7 +120,8 @@ class LoginUseCaseTest {
         assertThatThrownBy(() -> useCase.execute(COMMAND))
                 .isInstanceOf(ForbiddenException.class)
                 .extracting("code").isEqualTo("CUENTA_NO_VERIFICADA");
-        verify(tokens, never()).issue(org.mockito.ArgumentMatchers.any());
+        verify(tokens, never()).issue(any(), any());
+        verify(sessions, never()).save(any());
     }
 
     @Test
@@ -146,7 +175,7 @@ class LoginUseCaseTest {
         User activa = cuenta().activate();
         when(users.findByUsername("ana.morales")).thenReturn(Optional.of(activa));
         when(hasher.matches("Contraseña-123", "hash-clave")).thenReturn(true);
-        when(tokens.issue(activa)).thenReturn(TOKEN);
+        when(tokens.issue(activa, SESSION_ID)).thenReturn(TOKEN);
 
         useCase.execute(COMMAND);
 

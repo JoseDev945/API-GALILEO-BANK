@@ -74,8 +74,8 @@ public class SeguridadController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Cambiar mi contraseña",
             description = """
-                    Exige la contraseña actual. Los intentos fallidos tienen un límite por cliente. Las sesiones ya \
-                    abiertas siguen valiendo hasta que venza su token.""")
+                    Exige la contraseña actual. Los intentos fallidos tienen un límite por cliente. Al cambiarla se \
+                    cierran las sesiones de los demás dispositivos; la de este sigue abierta.""")
     @ApiResponse(responseCode = "204", description = "Contraseña cambiada")
     @ApiResponse(responseCode = "400", description = "Datos inválidos (`VALIDACION_FALLIDA`)",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
@@ -87,6 +87,7 @@ public class SeguridadController {
             description = "Demasiados intentos (`DEMASIADOS_INTENTOS_CLAVE`); `Retry-After` indica la espera",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public void cambiarClave(Principal principal, @Valid @RequestBody CambiarClaveRequest request) {
-        changePassword.execute(AuthenticatedUser.idOf(principal), request.actual(), request.nueva());
+        changePassword.execute(AuthenticatedUser.idOf(principal), AuthenticatedUser.sessionIdOf(principal),
+                request.actual(), request.nueva());
     }
 }

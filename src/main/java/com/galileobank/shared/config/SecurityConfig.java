@@ -1,5 +1,6 @@
 package com.galileobank.shared.config;
 
+import com.galileobank.shared.domain.ActiveSessionChecker;
 import io.micrometer.tracing.Tracer;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
@@ -36,7 +37,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(
-            HttpSecurity http, JwtDecoder jwtDecoder, CorsConfigurationSource cors, ObjectProvider<Tracer> tracer)
+            HttpSecurity http, JwtDecoder jwtDecoder, ActiveSessionChecker sessions, CorsConfigurationSource cors,
+            ObjectProvider<Tracer> tracer)
             throws Exception {
         ProblemSecurityHandlers problemHandlers = new ProblemSecurityHandlers(tracer);
         http
@@ -49,7 +51,7 @@ public class SecurityConfig {
                         .requestMatchers(PublicPaths.PATTERNS).permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o
-                        .jwt(j -> j.decoder(jwtDecoder))
+                        .jwt(j -> j.decoder(new SessionBoundJwtDecoder(jwtDecoder, sessions)))
                         .authenticationEntryPoint(problemHandlers)
                         .accessDeniedHandler(problemHandlers))
                 .exceptionHandling(e -> e

@@ -19,6 +19,7 @@ import com.galileobank.identity.application.UpdateSecuritySettingsUseCase;
 import com.galileobank.identity.domain.IdentityErrors;
 import com.galileobank.identity.domain.SecurityChange;
 import com.galileobank.identity.domain.SecuritySettings;
+import com.galileobank.identity.TestPrincipals;
 import io.micrometer.tracing.Tracer;
 import java.time.Clock;
 import java.time.Duration;
@@ -45,6 +46,7 @@ import org.springframework.test.web.servlet.ResultActions;
 class SeguridadControllerTest {
 
     private static final UUID OWNER = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-7c8d9e0f1a2b");
+    private static final UUID SESSION = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-0000000000f1");
     private static final String URL = "/api/v1/seguridad";
     private static final Instant ULTIMO = Instant.parse("2026-09-06T15:00:00Z");
 
@@ -73,14 +75,14 @@ class SeguridadControllerTest {
 
     private ResultActions send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String json)
             throws Exception {
-        return mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(json).principal(OWNER::toString));
+        return mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(json).principal(TestPrincipals.of(OWNER, SESSION)));
     }
 
     @Test
     void consultaLosInterruptoresYElUltimoCambioDeClave() throws Exception {
         when(get.execute(OWNER)).thenReturn(new GetSecurityUseCase.View(SecuritySettings.defaults(), ULTIMO));
 
-        mockMvc.perform(get(URL).principal(OWNER::toString))
+        mockMvc.perform(get(URL).principal(TestPrincipals.of(OWNER, SESSION)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.biometria").value(true))
                 .andExpect(jsonPath("$.dosPasos").value(false))
@@ -117,14 +119,14 @@ class SeguridadControllerTest {
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
-        verify(changePassword).execute(OWNER, "Actual-123", "Nueva-12345");
+        verify(changePassword).execute(OWNER, SESSION, "Actual-123", "Nueva-12345");
     }
 
     @Test
     void lasReglasDeCambioDeClaveSeTraducenAProblemJson() throws Exception {
-        doThrow(IdentityErrors.wrongCurrentPassword()).when(changePassword).execute(any(), eq("mala"), any());
+        doThrow(IdentityErrors.wrongCurrentPassword()).when(changePassword).execute(any(), any(), eq("mala"), any());
         doThrow(IdentityErrors.tooManyPasswordAttempts(Duration.ofSeconds(30))).when(changePassword)
-                .execute(any(), eq("bloqueada"), any());
+                .execute(any(), any(), eq("bloqueada"), any());
 
         send(post(URL + "/cambiar-clave"), "{\"actual\":\"mala\",\"nueva\":\"Nueva-12345\"}")
                 .andExpect(status().isUnprocessableContent())

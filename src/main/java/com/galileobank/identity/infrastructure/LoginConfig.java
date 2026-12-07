@@ -3,9 +3,11 @@ package com.galileobank.identity.infrastructure;
 import com.galileobank.identity.application.LoginAttemptLimiter;
 import com.galileobank.identity.application.LoginUseCase;
 import com.galileobank.identity.application.SecretHasher;
+import com.galileobank.identity.application.SessionRepository;
 import com.galileobank.identity.application.TokenIssuer;
 import com.galileobank.identity.application.UserRepository;
 import com.galileobank.shared.config.JwtProperties;
+import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -29,7 +31,8 @@ class LoginConfig {
 
     @Bean
     LoginUseCase loginUseCase(
-            UserRepository users, SecretHasher hasher, TokenIssuer tokens, LoginAttemptLimiter limiter) {
-        return new LoginUseCase(users, hasher, tokens, limiter);
+            UserRepository users, SecretHasher hasher, TokenIssuer tokens, LoginAttemptLimiter limiter,
+            SessionRepository sessions, IdGenerator ids, Clock clock) {
+        return new LoginUseCase(users, hasher, tokens, limiter, sessions, ids, clock);
     }
 }
