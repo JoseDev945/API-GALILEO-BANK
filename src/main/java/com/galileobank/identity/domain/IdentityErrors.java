@@ -74,6 +74,21 @@ public final class IdentityErrors {
         return new ForbiddenException("CUENTA_NO_VERIFICADA", "Debes confirmar tu correo antes de iniciar sesión.");
     }
 
+    /** La base solo tiene el catálogo de nacionalidades de Panamá; otra no se puede guardar todavía. */
+    public static BusinessRuleException unsupportedNationality() {
+        return new BusinessRuleException("NACIONALIDAD_NO_SOPORTADA", "Por ahora solo se admite la nacionalidad panameña.");
+    }
+
+    /** La provincia no está en el catálogo de la base (se compara sin tildes ni mayúsculas). */
+    public static BusinessRuleException unknownProvince() {
+        return new BusinessRuleException("PROVINCIA_INVALIDA", "La provincia indicada no existe.");
+    }
+
+    /** El celular debe tener al menos 6 dígitos: es la regla de la base de datos. */
+    public static BusinessRuleException invalidPhone() {
+        return new BusinessRuleException("CELULAR_INVALIDO", "El número de celular no es válido.");
+    }
+
     public static BusinessRuleException underage() {
         return new BusinessRuleException("MENOR_DE_EDAD", "Debes tener al menos 18 años para abrir una cuenta.");
     }

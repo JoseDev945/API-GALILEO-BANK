@@ -11,16 +11,18 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 
 /**
  * Adaptador de persistencia <b>en memoria</b>, solo para desarrollo y pruebas: los datos se
  * pierden al reiniciar. Se activa con {@code galileo.persistence=memory} (valor por defecto).
  *
- * <p>El adaptador real para SQL Server se añade en su propia tarea, cuando exista el esquema de
- * base de datos; al ser un puerto, la lógica de negocio no cambia.
+ * <p>El adaptador real para SQL Server es {@code SqlServerUserRepository} (perfil {@code sqlserver}); esta clase
+ * se desactiva cuando ese perfil está activo. Al ser un puerto, la lógica de negocio no cambia.
  */
 @Repository
+@Profile("!sqlserver") // con el perfil sqlserver lo reemplaza SqlServerUserRepository
 @ConditionalOnProperty(name = "galileo.persistence", havingValue = "memory", matchIfMissing = true)
 class InMemoryUserRepository implements UserRepository {
 
