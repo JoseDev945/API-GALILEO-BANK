@@ -75,6 +75,10 @@ qué quedó bien y qué no (sobre todo si de verdad está hablando con la base d
 | ❌ | Falló o está mal configurada (base que no responde, SMTP sin host). Sale con nivel `ERROR` |
 | ➖ | No se usa a propósito (Infisical apagado, sin destino OTLP) |
 
+En consolas que no pueden dibujar emojis (el PowerShell de Windows usa Cp1252 y los mostraría como `?`) las marcas
+salen como texto: `[OK]`, `[AVISO]`, `[FALLO]` y `[--]`. Se decide solo según la codificación real de la consola
+(`stdout.encoding`); con una consola UTF-8 (p. ej. `chcp 65001`) vuelven los emojis.
+
 Revisa: persistencia, base de datos (abre y valida una conexión, y muestra el motor y el nombre de la base),
 clave JWT, correo, secretos (Infisical) y observabilidad. Cierra con el puerto y los totales.
 

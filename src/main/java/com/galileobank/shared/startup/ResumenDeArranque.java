@@ -1,6 +1,8 @@
 package com.galileobank.shared.startup;
 
 import com.galileobank.shared.startup.ComprobacionDeArranque.Estado;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,10 +42,13 @@ public class ResumenDeArranque {
 
     private final Environment entorno;
     private final ObjectProvider<DataSource> baseDeDatos;
+    /** Si la consola puede dibujar emojis; si no, se usan etiquetas de texto ([OK], [FALLO]...). */
+    private final boolean emojis;
 
     public ResumenDeArranque(Environment entorno, ObjectProvider<DataSource> baseDeDatos) {
         this.entorno = entorno;
         this.baseDeDatos = baseDeDatos;
+        this.emojis = aceptaEmojis(codificacionDeConsola());
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -51,7 +56,7 @@ public class ResumenDeArranque {
         String puerto = entorno.getProperty("local.server.port", entorno.getProperty("server.port", "8080"));
         log.info("========== Galileo BANK API: resumen de arranque ==========");
         List<ComprobacionDeArranque> resultados = comprobar();
-        List<String> lineas = lineas(resultados, puerto);
+        List<String> lineas = lineas(resultados, puerto, emojis);
         for (int i = 0; i < lineas.size(); i++) {
             // Cada línea sale con el nivel de su estado, para que un fallo destaque en el log.
             if (i < resultados.size()) {
@@ -74,17 +79,41 @@ public class ResumenDeArranque {
         return resultados;
     }
 
-    /** Arma las líneas de la terminal: una por pieza y una de cierre con los totales. */
+    /**
+     * Una consola acepta emojis solo si su codificación puede escribirlos. La de Windows (Cp1252/Cp850) no:
+     * los convertiría en '?' y ✅ y ❌ se verían iguales, que es justo lo que este resumen debe evitar.
+     */
+    static boolean aceptaEmojis(Charset consola) {
+        var codificador = consola.newEncoder();
+        return Arrays.stream(Estado.values()).allMatch(e -> codificador.canEncode(e.marca()));
+    }
+
+    /** Codificación con la que la JVM escribe en la terminal (Java 19+ la expone como stdout.encoding). */
+    private static Charset codificacionDeConsola() {
+        String nombre = System.getProperty("stdout.encoding");
+        try {
+            return nombre == null ? Charset.defaultCharset() : Charset.forName(nombre);
+        } catch (RuntimeException e) {
+            return StandardCharsets.US_ASCII; // desconocida: lo más seguro es no usar emojis
+        }
+    }
+
     static List<String> lineas(List<ComprobacionDeArranque> resultados, String puerto) {
+        return lineas(resultados, puerto, true);
+    }
+
+    /** Arma las líneas de la terminal: una por pieza y una de cierre con los totales. */
+    static List<String> lineas(List<ComprobacionDeArranque> resultados, String puerto, boolean emojis) {
         List<String> lineas = new ArrayList<>();
         for (ComprobacionDeArranque c : resultados) {
-            lineas.add(c.estado().marca() + " " + c.nombre() + ": " + c.detalle());
+            lineas.add(marca(c.estado(), emojis) + " " + c.nombre() + ": " + c.detalle());
         }
         long ok = contar(resultados, Estado.OK);
         long avisos = contar(resultados, Estado.AVISO);
         long fallos = contar(resultados, Estado.FALLO);
-        String totales = ok + " " + Estado.OK.marca() + " · " + avisos + " " + Estado.AVISO.marca() + " · "
-                + fallos + " " + Estado.FALLO.marca();
+        String separador = emojis ? " · " : " | ";
+        String totales = ok + " " + simbolo(Estado.OK, emojis) + separador + avisos + " " + simbolo(Estado.AVISO, emojis)
+                + separador + fallos + " " + simbolo(Estado.FALLO, emojis);
         lineas.add(hayFallos(resultados)
                 ? "Arranque con fallos en el puerto " + puerto + " (" + totales + "): revisa las líneas marcadas."
                 : "API lista en el puerto " + puerto + " (" + totales + ")");
@@ -169,6 +198,16 @@ public class ResumenDeArranque {
     }
 
     // --- Utilidades --------------------------------------------------------------------
+
+    /** Marca al inicio de cada línea: el emoji, o la etiqueta entre corchetes si la consola no los dibuja. */
+    private static String marca(Estado estado, boolean emojis) {
+        return emojis ? estado.marca() : "[" + estado.etiqueta() + "]";
+    }
+
+    /** Símbolo suelto para los totales: el emoji, o la etiqueta sin corchetes ("1 FALLO"). */
+    private static String simbolo(Estado estado, boolean emojis) {
+        return emojis ? estado.marca() : estado.etiqueta();
+    }
 
     private static long contar(List<ComprobacionDeArranque> resultados, Estado estado) {
         return resultados.stream().filter(c -> c.estado() == estado).count();

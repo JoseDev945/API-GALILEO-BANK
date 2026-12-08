@@ -14,19 +14,27 @@ public record ComprobacionDeArranque(Estado estado, String nombre, String detall
      * {@code OMITIDO} es algo que no se usa a propósito (Infisical apagado) y no debe asustar.
      */
     public enum Estado {
-        OK("✅"),
-        AVISO("⚠️"),
-        FALLO("❌"),
-        OMITIDO("➖");
+        OK("✅", "OK"),
+        AVISO("⚠️", "AVISO"),
+        FALLO("❌", "FALLO"),
+        OMITIDO("➖", "--");
 
-        private final String marca;
+        private final String emoji;
+        private final String texto;
 
-        Estado(String marca) {
-            this.marca = marca;
+        Estado(String emoji, String texto) {
+            this.emoji = emoji;
+            this.texto = texto;
         }
 
+        /** Marca con emoji, para consolas que los pueden dibujar (UTF-8). */
         public String marca() {
-            return marca;
+            return emoji;
+        }
+
+        /** Etiqueta en ASCII, para consolas que los convertirían en '?' (p. ej. Cp1252 en Windows). */
+        public String etiqueta() {
+            return texto;
         }
     }
 }
