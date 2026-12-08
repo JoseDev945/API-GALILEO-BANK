@@ -34,3 +34,6 @@ build/
 
 ### Configuración local de Claude Code: agentes e informes (no se versionan) ###
 .claude/
+
+### Configuración local con credenciales de prueba (no se versiona) ###
+/config/
