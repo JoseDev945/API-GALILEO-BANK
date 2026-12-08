@@ -8,8 +8,10 @@ API REST (Java 21 + Spring Boot) de la banca móvil Galileo BANK. Monolito modul
 .\mvnw.cmd spring-boot:run      # desarrollo
 .\mvnw.cmd test                 # pruebas unitarias
 docker build -t galileo-bank-api .
+docker run -p 9090:9090 galileo-bank-api
 ```
 
+- Puerto: `9090` por defecto (variable `PORT`). El `Dockerfile` hace `EXPOSE 9090`; si cambias `PORT`, ajusta el mapeo `-p`.
 - Salud: `GET /actuator/health`
 - Documentación OpenAPI (solo fuera de `prod`): `/swagger-ui.html` y `/v3/api-docs`
 

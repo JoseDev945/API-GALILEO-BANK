@@ -22,6 +22,7 @@ USER galileo
 
 COPY --from=build /workspace/target/*.jar app.jar
 
-EXPOSE 8080
+# Puerto por defecto de la API (server.port = ${PORT:9090}); si se cambia PORT, ajustar el mapeo -p.
+EXPOSE 9090
 ENV SPRING_PROFILES_ACTIVE=prod
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
