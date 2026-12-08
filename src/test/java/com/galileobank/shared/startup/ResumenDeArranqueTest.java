@@ -5,6 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.galileobank.shared.startup.ComprobacionDeArranque.Estado;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
@@ -209,6 +211,42 @@ class ResumenDeArranqueTest {
         assertThat(lineas.get(1)).contains("⚠");
         assertThat(lineas.get(2)).contains("❌");
         assertThat(lineas.get(lineas.size() - 1)).contains("9090").contains("1 ✅").contains("1 ⚠").contains("1 ❌");
+    }
+
+    // --- Consolas sin emojis (PowerShell de Windows usa Cp1252) ------------------------
+
+    @Test
+    void unaConsolaUtf8AceptaEmojisPeroCp1252yCp850No() {
+        assertThat(ResumenDeArranque.aceptaEmojis(StandardCharsets.UTF_8)).isTrue();
+        assertThat(ResumenDeArranque.aceptaEmojis(Charset.forName("windows-1252"))).isFalse();
+        assertThat(ResumenDeArranque.aceptaEmojis(Charset.forName("IBM850"))).isFalse();
+        assertThat(ResumenDeArranque.aceptaEmojis(StandardCharsets.US_ASCII)).isFalse();
+    }
+
+    @Test
+    void sinEmojisLasMarcasSonTextoPlanoYSeEntiendenSinSimbolos() {
+        var lista = List.of(
+                new ComprobacionDeArranque(Estado.OK, "Base de datos", "responde"),
+                new ComprobacionDeArranque(Estado.AVISO, "Correo", "al log"),
+                new ComprobacionDeArranque(Estado.FALLO, "Clave JWT", "mala"),
+                new ComprobacionDeArranque(Estado.OMITIDO, "Secretos", "apagado"));
+
+        List<String> lineas = ResumenDeArranque.lineas(lista, "9090", false);
+
+        assertThat(lineas.get(0)).startsWith("[OK]").contains("Base de datos");
+        assertThat(lineas.get(1)).startsWith("[AVISO]");
+        assertThat(lineas.get(2)).startsWith("[FALLO]");
+        assertThat(lineas.get(3)).startsWith("[--]");
+        // Todo el texto de las marcas y los totales cabe en ASCII: nada se vuelve '?'.
+        assertThat(lineas.getLast()).contains("1 OK").contains("1 AVISO").contains("1 FALLO").contains("9090");
+        assertThat(lineas.get(0) + lineas.get(1) + lineas.get(2) + lineas.get(3)).matches("\\A\\p{ASCII}*\\z");
+    }
+
+    @Test
+    void conEmojisLasMarcasSiguenSiendoLasDeSiempre() {
+        var lista = List.of(new ComprobacionDeArranque(Estado.OK, "Base de datos", "responde"));
+
+        assertThat(ResumenDeArranque.lineas(lista, "9090", true).get(0)).startsWith("✅");
     }
 
     @Test
