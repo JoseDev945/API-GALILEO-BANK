@@ -34,7 +34,7 @@ galileo:
       window: 15m # duración de la ventana (y del bloqueo al superar el máximo)
 
 server:
-  port: ${PORT:8080}
+  port: ${PORT:9090}
   # Cierra las peticiones en vuelo antes de apagar el contenedor (despliegues sin cortes).
   shutdown: graceful
 
