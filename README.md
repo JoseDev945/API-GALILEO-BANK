@@ -63,6 +63,26 @@ configura solo con variables de entorno estándar, sin recompilar:
 - Sin `OTEL_EXPORTER_OTLP_ENDPOINT` la API funciona igual, pero intentará exportar a `localhost:4318`
   y registrará avisos de conexión; en desarrollo local es normal.
 
+## Resumen de arranque
+
+Cuando la API termina de arrancar imprime en la terminal una línea por pieza, con su marca, para ver de un vistazo
+qué quedó bien y qué no (sobre todo si de verdad está hablando con la base de datos):
+
+| Marca | Significa |
+|---|---|
+| ✅ | La pieza está bien (p. ej. la base respondió a una conexión real) |
+| ⚠️ | Funciona, pero no es lo que irías a producción (datos en memoria, correo al log, clave JWT aleatoria) |
+| ❌ | Falló o está mal configurada (base que no responde, SMTP sin host). Sale con nivel `ERROR` |
+| ➖ | No se usa a propósito (Infisical apagado, sin destino OTLP) |
+
+Revisa: persistencia, base de datos (abre y valida una conexión, y muestra el motor y el nombre de la base),
+clave JWT, correo, secretos (Infisical) y observabilidad. Cierra con el puerto y los totales.
+
+- **Solo informa:** no detiene la API. Con el perfil `sqlserver`, si la base no responde al arrancar, Spring ya
+  aborta el arranque por su cuenta (el resumen no llega a imprimirse).
+- **Nunca muestra secretos:** de la clave JWT solo dice si existe; de la base, jamás la URL ni el usuario.
+- Implementación: `shared.startup.ResumenDeArranque`.
+
 ## Módulo `identity` (registro, acceso y perfil)
 
 Arquitectura por capas dentro del módulo, con la dependencia siempre hacia adentro
