@@ -128,6 +128,30 @@ usa `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL
 `persistence` = `memory` (solo desarrollo). **El perfil `prod` exige `smtp` y `sqlserver`; mientras no exista
 el adaptador de SQL Server la app no arranca en `prod`, a propósito.**
 
+#### Cuentas en SQL Server (perfil `sqlserver`)
+
+Con `SPRING_PROFILES_ACTIVE=sqlserver` las **cuentas de acceso** (`idn.Customer`, `idn.CustomerContact`, `idn.UserLogin`) se
+guardan en SQL Server con JPA/Hibernate (`SqlServerUserRepository`) y sobreviven a los reinicios. Sin ese perfil la API
+sigue en memoria y ni siquiera necesita base de datos (JDBC/Hibernate quedan apagados en `application.yml`).
+
+- **El esquema es del dueño de la base** (viene en su imagen Docker, migraciones `V*.sql`): la API no crea ni altera tablas
+  (`ddl-auto: none`, sin Flyway).
+- **Conexión por variables de entorno** (en la práctica las trae Infisical): `SPRING_DATASOURCE_URL`
+  (`jdbc:sqlserver://host:1433;databaseName=GalileoBank_Dev;encrypt=true;trustServerCertificate=true`),
+  `SPRING_DATASOURCE_USERNAME` y `SPRING_DATASOURCE_PASSWORD`. El login debe pertenecer a **`rol_app_auth`**.
+- **Permisos por columna:** la base solo deja a `rol_app_auth` actualizar ciertas columnas (estado, clave, correo
+  verificado…); por eso las entidades usan `@DynamicUpdate` y solo escriben lo que cambia.
+- Un cliente cuyo estado sea `SUSPENDED` o `CLOSED` se comporta como inexistente (login: «credenciales incorrectas»).
+- La nacionalidad solo admite Panamá y la provincia debe estar en `ref.Province` (se compara sin tildes); si no,
+  `422 NACIONALIDAD_NO_SOPORTADA` / `422 PROVINCIA_INVALIDA`. El celular se guarda solo con dígitos (`6123-4567` → `61234567`).
+- **Pendiente** (siguientes tareas): sesiones, dispositivos y códigos de verificación siguen en memoria (`idn.DeviceSession`,
+  `idn.Device`, `idn.OtpChallenge` ya existen en la base); editar el contacto desde la app lo hace en la base
+  `rol_app_customer` bajo seguridad por filas, no `rol_app_auth`; y los demás módulos (cuentas, tarjetas…) aún no
+  tienen adaptador de SQL Server, así que `prod` sigue sin arrancar a propósito.
+- **Pruebas:** `SqlServerUsuariosIntegrationTest` levanta la imagen del dueño con Testcontainers (`galileobank-db:dev`, o la de
+  `-Dgalileo.test.db-image=...`) y se conecta con un login de `rol_app_auth`. Si no hay Docker o la imagen no existe en la
+  máquina, se **omite** (no falla). El mapeo `User` ↔ tablas se prueba aparte, sin Docker (`CustomerMapperTest`).
+
 Perfil (requiere token; el cliente sale del `sub` del JWT, nunca de la URL):
 
 | Endpoint | Qué hace |
