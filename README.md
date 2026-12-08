@@ -142,7 +142,9 @@ sigue en memoria y ni siquiera necesita base de datos (JDBC/Hibernate quedan apa
   (`ddl-auto: none`, sin Flyway).
 - **Conexión por variables de entorno** (en la práctica las trae Infisical): `SPRING_DATASOURCE_URL`
   (`jdbc:sqlserver://host:1433;databaseName=GalileoBank_Dev;encrypt=true;trustServerCertificate=true`),
-  `SPRING_DATASOURCE_USERNAME` y `SPRING_DATASOURCE_PASSWORD`. El login debe pertenecer a **`rol_app_auth`**.
+  `SPRING_DATASOURCE_USERNAME` y `SPRING_DATASOURCE_PASSWORD`. También se aceptan los nombres de los secretos del
+  dueño en Infisical (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`); si existen ambos, gana `SPRING_DATASOURCE_*`. Si falta la
+  conexión, el arranque falla nombrando la variable que falta. El login debe pertenecer a **`rol_app_auth`**.
 - **Permisos por columna:** la base solo deja a `rol_app_auth` actualizar ciertas columnas (estado, clave, correo
   verificado…); por eso las entidades usan `@DynamicUpdate` y solo escriben lo que cambia.
 - Un cliente cuyo estado sea `SUSPENDED` o `CLOSED` se comporta como inexistente (login: «credenciales incorrectas»).
