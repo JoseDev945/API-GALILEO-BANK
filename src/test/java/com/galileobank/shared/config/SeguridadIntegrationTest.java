@@ -178,6 +178,23 @@ class SeguridadIntegrationTest {
     }
 
     @Test
+    void corsPermiteElFrontAngularEnDesarrolloEnElPuerto4200() throws Exception {
+        // Preflight tal como lo manda el navegador al llamar a una ruta protegida con token y cuerpo JSON.
+        mockMvc.perform(options("/api/v1/cuentas")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:4200")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:4200"));
+
+        // Otro puerto de localhost no queda abierto por el solo hecho de ser local.
+        mockMvc.perform(options("/api/v1/cuentas")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:4201")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void laRespuestaIncluyeCabecerasDeSeguridad() throws Exception {
         mockMvc.perform(get("/api/v1/ayuda/faqs"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
