@@ -31,11 +31,7 @@ galileo:
     mode: log
     from: ${MAIL_FROM:no-reply@galileobank.example}
   security:
-    cors:
-      # Orígenes de la app Ionic/Capacitor. En cada ambiente se sobrescribe con GALILEO_SECURITY_CORS_ALLOWED_ORIGINS
-      # (lista separada por comas); en prod déjalo solo con los orígenes reales.
-      # 4200 = `ng serve` del front Angular en desarrollo (8100 = `ionic serve`).
-      allowed-origins: http://localhost:4200,http://localhost:8100,http://localhost,capacitor://localhost,ionic://localhost
+    # CORS no se configura aquí: lo gestiona Kong (API Gateway). La API no responde cabeceras Access-Control-*.
     jwt:
       access-ttl: 1h # vida del token de acceso
       # secret: llega por JWT_SECRET (Base64, 32+ bytes). Sin ella, en desarrollo se usa una clave aleatoria.

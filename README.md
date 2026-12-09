@@ -222,8 +222,9 @@ Todo endpoint exige `Authorization: Bearer <jwt>` **salvo** la lista de `PublicP
 sonda de salud y documentación): se niega por defecto. Esa misma lista decide qué endpoints muestran candado en Swagger.
 - Sin cookies. El único estado en el servidor es el registro de sesiones abiertas (claim `sid`), que permite cerrarlas al instante. CSRF sigue activo y se exime solo en rutas públicas y en peticiones con token Bearer (la credencial va en la cabecera, que el navegador no añade solo).
 - 401 `NO_AUTENTICADO` (con `WWW-Authenticate: Bearer`) y 403 `ACCESO_DENEGADO` usan el mismo `problem+json` con `traceId`.
-- CORS solo para `galileo.security.cors.allowed-origins` (por defecto los orígenes de Ionic/Capacitor en local, incluido `http://localhost:4200` de `ng serve`;
-  en cada ambiente se sobrescribe con `GALILEO_SECURITY_CORS_ALLOWED_ORIGINS`, separados por comas).
+- **Sin CORS en la API.** El API Gateway (Kong) ya lo configura; si el backend también respondiera `Access-Control-*` habría cabeceras duplicadas
+  y un navegador podría llamar a la API directamente, saltándose el gateway. Aquí nunca se emiten esas cabeceras, así que el navegador bloquea
+  cualquier lectura directa. El único camino desde un navegador es Kong (CORS, límites y demás políticas se ajustan allí).
 - Cabeceras seguras por defecto de Spring Security (`X-Content-Type-Options`, `Cache-Control`, ...).
 
 ## Módulo `accounts` (cuentas)

@@ -163,35 +163,37 @@ class SeguridadIntegrationTest {
     }
 
     @Test
-    void corsPermiteElOrigenDeLaAppYRechazaOtros() throws Exception {
-        mockMvc.perform(options("/api/v1/auth/login")
-                        .header(HttpHeaders.ORIGIN, "http://localhost:8100")
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type"))
-                .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:8100"));
-
-        mockMvc.perform(options("/api/v1/auth/login")
-                        .header(HttpHeaders.ORIGIN, "https://sitio-malicioso.example")
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
-                .andExpect(status().isForbidden());
+    void laApiNoAutorizaPorCorsANingunOrigen() throws Exception {
+        // CORS lo gestiona Kong: el backend jamás debe autorizar a un navegador, ni siquiera al front conocido.
+        for (String origen : new String[] {"http://localhost:4200", "http://localhost:8100", "https://sitio-malicioso.example"}) {
+            mockMvc.perform(post("/api/v1/auth/login").header(HttpHeaders.ORIGIN, origen)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
+                    .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS));
+        }
     }
 
     @Test
-    void corsPermiteElFrontAngularEnDesarrolloEnElPuerto4200() throws Exception {
-        // Preflight tal como lo manda el navegador al llamar a una ruta protegida con token y cuerpo JSON.
-        mockMvc.perform(options("/api/v1/cuentas")
-                        .header(HttpHeaders.ORIGIN, "http://localhost:4200")
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type"))
-                .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:4200"));
+    void elPreflightDelNavegadorNoRecibePermisoEnRutasPublicasNiProtegidas() throws Exception {
+        for (String ruta : new String[] {"/api/v1/auth/login", "/api/v1/cuentas"}) {
+            mockMvc.perform(options(ruta)
+                            .header(HttpHeaders.ORIGIN, "http://localhost:4200")
+                            .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                            .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type"))
+                    .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
+                    .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS))
+                    .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS));
+        }
+    }
 
-        // Otro puerto de localhost no queda abierto por el solo hecho de ser local.
-        mockMvc.perform(options("/api/v1/cuentas")
-                        .header(HttpHeaders.ORIGIN, "http://localhost:4201")
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
-                .andExpect(status().isForbidden());
+    @Test
+    void unaPeticionAutenticadaConOrigenTampocoRecibeCabecerasCors() throws Exception {
+        String valido = token(encoder, Instant.now(), Duration.ofMinutes(5), sesionAbierta());
+
+        mockMvc.perform(get(RUTA_PROTEGIDA).header(HttpHeaders.AUTHORIZATION, "Bearer " + valido)
+                        .header(HttpHeaders.ORIGIN, "http://localhost:4200"))
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS));
     }
 
     @Test
