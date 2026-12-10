@@ -355,6 +355,15 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 - `grupo` («Hoy», «Ayer», día de la semana o «1 de diciembre») y `hora` se calculan en la zona del banco (America/Panama).
 - Pendiente: el envío real por push, correo y SMS (hoy solo hay bandeja); los avisos de `pago` (por vencer) y `seguridad` ya se crean desde sus módulos.
 
+## Módulo `contacts` (contactos frecuentes)
+
+Las personas a las que el cliente ya le envió dinero, para la fila «Contactos frecuentes» de transferir. **Se arma sola**: `contacts` escucha `transfers.events.TransferCompleted` y anota al receptor cuando es otro cliente de Galileo BANK (las transferencias a otros bancos y entre cuentas propias no cuentan, porque no hay a quién anotar). No hay que agregar ni borrar contactos.
+
+- `GET /api/v1/contactos/frecuentes?limite=8` (1 a 20) devuelve `[{ id, nombre, iniciales, tone }]`, igual que `Contact` del front: los de más envíos primero y, a igual cantidad, el más reciente. `id` es el del cliente receptor; `tone` (`blue|gold|green|navy`) se deduce del id, así que el color no cambia de un día a otro.
+- El nombre lo da `identity.api.IdentityApi` y se muestra en formato título («Luis Pérez»). Se refresca en cada envío.
+- Los eventos son síncronos y el dinero ya se movió: si anotar el contacto falla, se registra un aviso en el log y **la transferencia no se rompe**.
+- Pendiente: el contacto no trae el número de cuenta (el evento de transferencias no lo lleva a propósito), así que «enviar de nuevo» desde el contacto necesita decidir antes si el banco guarda cuentas de terceros; y el adaptador de SQL Server.
+
 ## Módulo `payments` (pagos de servicios)
 
 | Endpoint | Qué hace |
