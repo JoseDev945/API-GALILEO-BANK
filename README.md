@@ -364,6 +364,25 @@ Las personas a las que el cliente ya le envió dinero, para la fila «Contactos 
 - Los eventos son síncronos y el dinero ya se movió: si anotar el contacto falla, se registra un aviso en el log y **la transferencia no se rompe**.
 - Pendiente: el contacto no trae el número de cuenta (el evento de transferencias no lo lleva a propósito), así que «enviar de nuevo» desde el contacto necesita decidir antes si el banco guarda cuentas de terceros; y el adaptador de SQL Server.
 
+## Módulo `chat` (chats entre clientes)
+
+Mensajería 1 a 1 entre clientes de Galileo BANK, con el contrato de `ChatSummary` y `ChatMessage` del front. Alcance de esta primera versión: **mensajes de texto y tarjetas de transferencia**, con consulta periódica (*polling*), sin WebSockets. Grupos, fotos, archivos, stickers, GIF y voz quedan para después.
+
+**Regla clave: solo se puede chatear con quien ya hubo una transferencia** (en cualquier sentido). La conversación nace sola cuando `chat` recibe `transfers.events.TransferCompleted` entre dos clientes de Galileo BANK, y la tarjeta de esa transferencia es su primer mensaje. Así un desconocido no puede escribirle a cualquiera. Hay una sola conversación por pareja. Las transferencias a otros bancos y entre cuentas propias no abren chat.
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/v1/chats` | Mis chats, el de actividad más reciente primero: `{ id, nombre, iniciales, tone, ultimo, hora, noLeidos, contactoId, fecha }`. `contactoId` es el mismo `id` de `/contactos/frecuentes`. |
+| `GET /api/v1/chats/{id}/mensajes?despues=N&limite=50` | Del más viejo al más nuevo. Sin `despues`, los últimos (1 a 100); con `despues=N`, solo los de `orden` mayor: el front pregunta «¿hay algo nuevo?» cada pocos segundos. **No** marca como visto. |
+| `POST /api/v1/chats/{id}/mensajes` | `{ "texto": "…" }` (hasta 1000 caracteres) → `201` con el mensaje. El remitente sale del token. |
+| `POST /api/v1/chats/{id}/visto` | `204`; deja todo visto (`noLeidos` vuelve a 0). Se puede repetir. |
+
+- Mensaje: `{ id, de: "yo"|"otro", hora, tipo: "texto"|"transferencia", texto | monto + cuenta, orden, fecha }`. Los campos que no aplican al tipo no se envían. `hora` va en hora de Panamá (`8:05`); en la lista, la hora si fue hoy, «Ayer» o `3/12`.
+- La tarjeta lleva la cuenta destino **enmascarada** (`Cuenta de ahorros •••• 4444`), nunca el número completo.
+- Errores: `404 CHAT_NO_ENCONTRADO` (el mismo si no existe o no es tuyo), `400 VALIDACION_FALLIDA` (texto vacío o de más de 1000), `422 MENSAJE_VACIO` / `MENSAJE_MUY_LARGO` desde el caso de uso.
+- Lo leído se lleva por número de mensaje, no por hora. Los eventos son síncronos y el dinero ya se movió: si dejar la tarjeta en el chat falla, se registra un aviso y **la transferencia no se rompe**.
+- Pendiente: avisar de un mensaje nuevo (necesita los canales push), limitar la frecuencia de envío, el adaptador de SQL Server (el número de mensaje será una secuencia por conversación con clave única) y bloquear/silenciar.
+
 ## Módulo `payments` (pagos de servicios)
 
 | Endpoint | Qué hace |

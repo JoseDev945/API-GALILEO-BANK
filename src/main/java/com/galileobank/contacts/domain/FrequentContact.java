@@ -1,5 +1,6 @@
 package com.galileobank.contacts.domain;
 
+import com.galileobank.shared.domain.PersonName;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -39,9 +40,6 @@ public record FrequentContact(UUID ownerId, UUID contactId, String name, int sen
 
     /** Las dos letras que van en el círculo: inicial del primer nombre y del último apellido. */
     public String initials() {
-        String[] words = name.split("\\s+");
-        String first = words[0].substring(0, 1);
-        String last = words.length > 1 ? words[words.length - 1].substring(0, 1) : "";
-        return (first + last).toUpperCase(java.util.Locale.ROOT);
+        return PersonName.initials(name);
     }
 }
