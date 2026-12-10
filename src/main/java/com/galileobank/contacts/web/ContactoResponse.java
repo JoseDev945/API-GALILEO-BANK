@@ -1,6 +1,7 @@
 package com.galileobank.contacts.web;
 
 import com.galileobank.contacts.domain.FrequentContact;
+import com.galileobank.shared.web.AvatarTone;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Contacto frecuente; mismos campos que {@code Contact} del front. */
@@ -12,10 +13,8 @@ public record ContactoResponse(
         @Schema(description = "Color del círculo; se deduce del id, así que no cambia de un día a otro",
                 allowableValues = {"blue", "gold", "green", "navy"}) String tone) {
 
-    private static final String[] TONES = {"blue", "gold", "green", "navy"};
-
     static ContactoResponse from(FrequentContact contact) {
         return new ContactoResponse(contact.contactId().toString(), contact.name(), contact.initials(),
-                TONES[Math.floorMod(contact.contactId().hashCode(), TONES.length)]);
+                AvatarTone.of(contact.contactId()));
     }
 }

@@ -1,8 +1,8 @@
 package com.galileobank.contacts.application;
 
 import com.galileobank.identity.api.IdentityApi;
+import com.galileobank.shared.domain.PersonName;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -28,18 +28,6 @@ public class RecordFrequentContactUseCase {
             return;
         }
         contacts.recordSend(command.ownerId(), command.recipientId(),
-                displayName(identity.holderNameOf(command.recipientId())), command.occurredAt());
-    }
-
-    /** {@code ANA DE LA CRUZ} → {@code Ana De La Cruz}: identidad lo entrega como va impreso en la tarjeta. */
-    static String displayName(String holderName) {
-        StringBuilder out = new StringBuilder();
-        for (String word : holderName.strip().toLowerCase(Locale.ROOT).split("\\s+")) {
-            if (!out.isEmpty()) {
-                out.append(' ');
-            }
-            out.append(word.substring(0, 1).toUpperCase(Locale.ROOT)).append(word.substring(1));
-        }
-        return out.toString();
+                PersonName.titleCase(identity.holderNameOf(command.recipientId())), command.occurredAt());
     }
 }
