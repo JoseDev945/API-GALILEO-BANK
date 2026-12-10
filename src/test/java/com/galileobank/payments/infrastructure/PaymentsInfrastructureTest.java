@@ -89,4 +89,27 @@ class PaymentsInfrastructureTest {
         assertThat(catalog.findById("nada")).isEmpty();
         assertThat(catalog.findById(null)).isEmpty();
     }
+
+    @Test
+    void elHistorialDevuelveSoloLosPagosDelClienteElMasRecientePrimeroYRespetaElLimite() {
+        InMemoryPaymentReceiptRepository repository = new InMemoryPaymentReceiptRepository();
+        UUID ana = UUID.randomUUID();
+        Instant t0 = Instant.parse("2026-12-06T15:00:00Z");
+        var vieja = new com.galileobank.payments.domain.PaymentReceipt(UUID.randomUUID(), ana, "Agua", "A-1",
+                com.galileobank.shared.domain.Money.of("10"), UUID.randomUUID(), t0);
+        var empateA = new com.galileobank.payments.domain.PaymentReceipt(UUID.randomUUID(), ana, "Luz", "L-1",
+                com.galileobank.shared.domain.Money.of("20"), UUID.randomUUID(), t0.plusSeconds(60));
+        var empateB = new com.galileobank.payments.domain.PaymentReceipt(UUID.randomUUID(), ana, "Internet", "I-1",
+                com.galileobank.shared.domain.Money.of("30"), UUID.randomUUID(), t0.plusSeconds(60)); // mismo instante
+        var ajena = new com.galileobank.payments.domain.PaymentReceipt(UUID.randomUUID(), UUID.randomUUID(), "Gas", "G-1",
+                com.galileobank.shared.domain.Money.of("40"), UUID.randomUUID(), t0.plusSeconds(120));
+        repository.save(empateA);
+        repository.save(vieja);
+        repository.save(ajena);
+        repository.save(empateB);
+
+        assertThat(repository.findLatestByOwner(ana, 10)).containsExactly(empateB, empateA, vieja); // el empate: el último en llegar primero
+        assertThat(repository.findLatestByOwner(ana, 2)).containsExactly(empateB, empateA);
+        assertThat(repository.findLatestByOwner(UUID.randomUUID(), 10)).isEmpty();
+    }
 }

@@ -135,4 +135,21 @@ class PaymentsUseCasesTest {
                 .isInstanceOfSatisfying(NotFoundException.class,
                         e -> assertThat(e.code()).isEqualTo("PAGO_NO_ENCONTRADO"));
     }
+
+    @Test
+    void elHistorialPideLosUltimosDelClienteConElLimiteAcotado() {
+        PaymentReceiptRepository receipts = mock(PaymentReceiptRepository.class);
+        ListPaymentHistoryUseCase history = new ListPaymentHistoryUseCase(receipts);
+        var comprobante = new com.galileobank.payments.domain.PaymentReceipt(PAYMENT_ID, ANA, "Electricidad", "NIS-1",
+                Money.of("38.75"), UUID.randomUUID(), NOW);
+        when(receipts.findLatestByOwner(ANA, 20)).thenReturn(List.of(comprobante));
+
+        assertThat(history.execute(ANA, 20)).containsExactly(comprobante);
+        history.execute(ANA, 0);      // sin límite válido: el predeterminado
+        history.execute(ANA, -3);
+        history.execute(ANA, 100_000); // nunca más del máximo
+
+        verify(receipts, org.mockito.Mockito.times(2)).findLatestByOwner(ANA, 50);
+        verify(receipts).findLatestByOwner(ANA, 100);
+    }
 }

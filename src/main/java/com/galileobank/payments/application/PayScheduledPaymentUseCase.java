@@ -26,14 +26,16 @@ public class PayScheduledPaymentUseCase {
 
     private final ScheduledPaymentRepository payments;
     private final AccountsApi accounts;
+    private final PaymentReceiptRepository receipts;
     private final EventPublisher events;
     private final Clock clock;
 
     public PayScheduledPaymentUseCase(
-            ScheduledPaymentRepository payments, AccountsApi accounts, EventPublisher events,
-            Clock clock) {
+            ScheduledPaymentRepository payments, AccountsApi accounts, PaymentReceiptRepository receipts,
+            EventPublisher events, Clock clock) {
         this.payments = payments;
         this.accounts = accounts;
+        this.receipts = receipts;
         this.events = events;
         this.clock = clock;
     }
@@ -49,9 +51,11 @@ public class PayScheduledPaymentUseCase {
             throw failed;
         }
         Instant paidAt = clock.instant();
+        PaymentReceipt receipt = new PaymentReceipt(payment.id(), ownerId, payment.title(), payment.reference(),
+                payment.amount(), fromAccountId, paidAt);
+        receipts.save(receipt); // el historial queda antes de avisar a los demás módulos
         events.publish(new PaymentCompleted(
                 payment.id(), ownerId, fromAccountId, payment.title(), payment.amount(), paidAt));
-        return new PaymentReceipt(payment.id(), payment.title(), payment.reference(), payment.amount(), fromAccountId,
-                paidAt);
+        return receipt;
     }
 }

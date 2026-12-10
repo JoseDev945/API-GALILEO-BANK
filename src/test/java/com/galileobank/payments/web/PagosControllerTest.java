@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.galileobank.payments.application.CancelScheduledPaymentUseCase;
 import com.galileobank.payments.application.ListPaymentCategoriesUseCase;
+import com.galileobank.payments.application.ListPaymentHistoryUseCase;
 import com.galileobank.payments.application.ListUpcomingPaymentsUseCase;
 import com.galileobank.payments.application.PayScheduledPaymentUseCase;
 import com.galileobank.payments.application.SchedulePaymentUseCase;
@@ -76,6 +77,9 @@ class PagosControllerTest {
 
     @MockitoBean
     private PayScheduledPaymentUseCase pay;
+
+    @MockitoBean
+    private ListPaymentHistoryUseCase history;
 
     @MockitoBean
     private Tracer tracer;
@@ -167,7 +171,7 @@ class PagosControllerTest {
     void pagarDevuelveElComprobanteYUsaElClienteDelToken() throws Exception {
         UUID cuenta = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-0000000000a1");
         when(pay.execute(OWNER, ID, cuenta)).thenReturn(new PaymentReceipt(
-                ID, "Electricidad", "NIS-0045123", Money.of("38.75"), cuenta, Instant.parse("2026-12-06T15:42:10Z")));
+                ID, OWNER, "Electricidad", "NIS-0045123", Money.of("38.75"), cuenta, Instant.parse("2026-12-06T15:42:10Z")));
 
         mockMvc.perform(post(URL + "/programados/" + ID + "/pagar").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"origenId\":\"" + cuenta + "\"}").principal(OWNER::toString))
@@ -206,5 +210,29 @@ class PagosControllerTest {
                 .andExpect(jsonPath("$.code").value("PAGO_NO_ENCONTRADO"));
         mockMvc.perform(delete(URL + "/programados/no-es-uuid").principal(OWNER::toString))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void elHistorialDevuelveLosComprobantesConElMismoContratoQueAlPagar() throws Exception {
+        when(history.execute(OWNER, 50)).thenReturn(List.of(new PaymentReceipt(
+                ID, OWNER, "Electricidad", "NIS-0045123", Money.of("38.75"), ID, Instant.parse("2026-12-06T15:42:10Z"))));
+
+        mockMvc.perform(get(URL + "/historial").principal(OWNER::toString))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(ID.toString()))
+                .andExpect(jsonPath("$[0].titulo").value("Electricidad"))
+                .andExpect(jsonPath("$[0].monto").value(38.75))
+                .andExpect(jsonPath("$[0].fecha").value("2026-12-06T15:42:10Z"))
+                .andExpect(jsonPath("$[0].propietario").doesNotExist()); // el dueño no sale en la respuesta
+    }
+
+    @Test
+    void elHistorialAceptaUnLimiteYSinPagosEsUnaListaVacia() throws Exception {
+        when(history.execute(OWNER, 5)).thenReturn(List.of());
+
+        mockMvc.perform(get(URL + "/historial").param("limite", "5").principal(OWNER::toString))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
     }
 }
