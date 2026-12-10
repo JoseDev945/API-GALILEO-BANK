@@ -4,10 +4,18 @@
 #   SPRING_DATASOURCE_URL       jdbc:sqlserver://host:1433;databaseName=GalileoBank_Dev;encrypt=true;trustServerCertificate=true
 #   SPRING_DATASOURCE_USERNAME  un login de la base con rol_app_auth (login y registro)
 #   SPRING_DATASOURCE_PASSWORD
+#
+# Los secretos del dueño en Infisical se llaman DB_URL, DB_USERNAME y DB_PASSWORD: se aceptan esos nombres
+# como alternativa. Si ambas existen gana SPRING_DATASOURCE_* (una variable real fuerza el valor).
+# Sin ninguna de las dos, el arranque falla nombrando DB_URL (nunca su valor).
 spring:
   autoconfigure:
     # Vuelve a encender JDBC/Hibernate/JPA, que application.yml apaga mientras se trabaja en memoria.
     exclude: []
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:${DB_URL}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD}}
   jpa:
     open-in-view: false
     hibernate:
