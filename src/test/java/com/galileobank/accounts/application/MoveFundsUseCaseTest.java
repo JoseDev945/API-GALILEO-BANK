@@ -8,15 +8,9 @@ import com.galileobank.accounts.domain.Account;
 import com.galileobank.accounts.domain.AccountType;
 import com.galileobank.shared.domain.BusinessRuleException;
 import com.galileobank.shared.domain.Money;
-import com.galileobank.shared.domain.NotFoundException;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 
 class MoveFundsUseCaseTest {
@@ -43,7 +37,7 @@ class MoveFundsUseCaseTest {
 
     @Test
     void entreCuentasPropiasDebitaElOrigenYAcreditaElDestino() {
-        var result = useCase.moveFunds(ANA, ahorrosDeAna.id(), new Target.OwnAccount(corrienteDeAna.id()),
+        var result = useCase.execute(ANA, ahorrosDeAna.id(), new Target.OwnAccount(corrienteDeAna.id()),
                 Money.of("40.00"), Money.ZERO);
 
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("60.00"));
@@ -57,7 +51,7 @@ class MoveFundsUseCaseTest {
 
     @Test
     void aUnTerceroPorNumeroDeCuentaAcreditaAlOtroCliente() {
-        var result = useCase.moveFunds(ANA, ahorrosDeAna.id(), new Target.AccountNumber("4444444444"),
+        var result = useCase.execute(ANA, ahorrosDeAna.id(), new Target.AccountNumber("4444444444"),
                 Money.of("25.00"), Money.ZERO);
 
         assertThat(balanceOf(ahorrosDeLuis)).isEqualTo(Money.of("25.00"));
@@ -67,7 +61,7 @@ class MoveFundsUseCaseTest {
 
     @Test
     void aOtroBancoSoloDebitaMontoMasComisionYNoAcreditaNada() {
-        var result = useCase.moveFunds(ANA, ahorrosDeAna.id(), new Target.OtherBank(), Money.of("10.00"),
+        var result = useCase.execute(ANA, ahorrosDeAna.id(), new Target.OtherBank(), Money.of("10.00"),
                 Money.of("0.25"));
 
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("89.75"));
@@ -76,7 +70,7 @@ class MoveFundsUseCaseTest {
 
     @Test
     void sinSaldoParaMontoMasComisionNoSeMueveNada() {
-        assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), new Target.OtherBank(),
+        assertThatThrownBy(() -> useCase.execute(ANA, ahorrosDeAna.id(), new Target.OtherBank(),
                 Money.of("100.00"), Money.of("0.25"))).satisfies(e -> assertCode(e, "SALDO_INSUFICIENTE"));
 
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("100.00"));
@@ -87,11 +81,11 @@ class MoveFundsUseCaseTest {
         Target destino = new Target.AccountNumber("4444444444");
         Money uno = Money.of("1");
 
-        assertThatThrownBy(() -> useCase.moveFunds(LUIS, ahorrosDeAna.id(), destino, uno, Money.ZERO))
+        assertThatThrownBy(() -> useCase.execute(LUIS, ahorrosDeAna.id(), destino, uno, Money.ZERO))
                 .satisfies(e -> assertCode(e, "CUENTA_ORIGEN_INVALIDA")); // cuenta de otro cliente
-        assertThatThrownBy(() -> useCase.moveFunds(ANA, tarjetaDeAna.id(), destino, uno, Money.ZERO))
+        assertThatThrownBy(() -> useCase.execute(ANA, tarjetaDeAna.id(), destino, uno, Money.ZERO))
                 .satisfies(e -> assertCode(e, "CUENTA_ORIGEN_INVALIDA")); // tarjeta de crédito
-        assertThatThrownBy(() -> useCase.moveFunds(ANA, UUID.randomUUID(), destino, uno, Money.ZERO))
+        assertThatThrownBy(() -> useCase.execute(ANA, UUID.randomUUID(), destino, uno, Money.ZERO))
                 .satisfies(e -> assertCode(e, "CUENTA_ORIGEN_INVALIDA")); // no existe
 
         assertThat(balanceOf(ahorrosDeLuis)).isEqualTo(Money.ZERO);
@@ -110,7 +104,7 @@ class MoveFundsUseCaseTest {
                 new Target.AccountNumber("9999999999"));      // número inexistente
 
         for (Target destino : invalidos) {
-            assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), destino, uno, Money.ZERO))
+            assertThatThrownBy(() -> useCase.execute(ANA, ahorrosDeAna.id(), destino, uno, Money.ZERO))
                     .satisfies(e -> assertCode(e, "DESTINO_NO_VALIDO"));
         }
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("100.00"));
@@ -120,65 +114,12 @@ class MoveFundsUseCaseTest {
     void rechazaMontoNoPositivoOComisionNegativa() {
         Target otro = new Target.OtherBank();
 
-        assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), otro, Money.ZERO, Money.ZERO))
+        assertThatThrownBy(() -> useCase.execute(ANA, ahorrosDeAna.id(), otro, Money.ZERO, Money.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), otro, Money.of("1"), Money.of("-0.25")))
+        assertThatThrownBy(() -> useCase.execute(ANA, ahorrosDeAna.id(), otro, Money.of("1"), Money.of("-0.25")))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), otro, null, Money.ZERO))
+        assertThatThrownBy(() -> useCase.execute(ANA, ahorrosDeAna.id(), otro, null, Money.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("100.00"));
-    }
-
-    /** Repositorio de mentira, en memoria y de un solo hilo, solo para probar el caso de uso. */
-    private static final class FakeAccounts implements AccountRepository {
-
-        private final Map<UUID, Account> byId = new HashMap<>();
-
-        Account add(UUID owner, AccountType type, String number, String balance) {
-            Account account = new Account(UUID.randomUUID(), owner, type, number, Money.of(balance), NOW);
-            byId.put(account.id(), account);
-            return account;
-        }
-
-        @Override
-        public void save(Account account) {
-            byId.put(account.id(), account);
-        }
-
-        @Override
-        public List<Account> findByOwner(UUID ownerId) {
-            return new ArrayList<>(byId.values().stream().filter(a -> a.ownerId().equals(ownerId)).toList());
-        }
-
-        @Override
-        public boolean existsByOwnerAndType(UUID ownerId, AccountType type) {
-            return byId.values().stream().anyMatch(a -> a.ownerId().equals(ownerId) && a.type() == type);
-        }
-
-        @Override
-        public boolean existsByNumber(String number) {
-            return findByNumber(number).isPresent();
-        }
-
-        @Override
-        public Optional<Account> findById(UUID id) {
-            return Optional.ofNullable(byId.get(id));
-        }
-
-        @Override
-        public Optional<Account> findByNumber(String number) {
-            return byId.values().stream().filter(a -> a.number().equals(number)).findFirst();
-        }
-
-        @Override
-        public Account update(UUID accountId, UnaryOperator<Account> change) {
-            Account current = byId.get(accountId);
-            if (current == null) {
-                throw new NotFoundException("CUENTA_NO_ENCONTRADA", "No encontramos la cuenta.");
-            }
-            Account updated = change.apply(current);
-            byId.put(accountId, updated);
-            return updated;
-        }
     }
 }

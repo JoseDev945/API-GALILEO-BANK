@@ -49,4 +49,13 @@ public interface AccountsApi {
      * @param fee    comisión que paga el cliente además del monto (cero o más)
      */
     Result moveFunds(UUID ownerId, UUID fromAccountId, Target target, Money amount, Money fee);
+
+    /**
+     * Acredita dinero que llegó de fuera del banco (ventanilla, cajero, red interbancaria) a una cuenta de
+     * depósito. Es solo para canales internos: no hay endpoint público que lo exponga, porque acuñar saldo no puede
+     * estar al alcance de un cliente. Falla con `CUENTA_NO_ENCONTRADA` o `CUENTA_DEPOSITO_INVALIDA` (tarjeta).
+     *
+     * @param concept cómo se le muestra al cliente en su estado de cuenta; si es nulo o vacío, «Depósito»
+     */
+    void deposit(UUID accountId, Money amount, String concept);
 }

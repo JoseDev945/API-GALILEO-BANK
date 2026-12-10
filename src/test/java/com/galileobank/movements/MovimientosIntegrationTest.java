@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.identity.application.VerificationEmailSender;
 import com.galileobank.identity.domain.Email;
 import com.galileobank.movements.application.RecordMovementUseCase;
@@ -40,6 +41,9 @@ class MovimientosIntegrationTest {
 
     @Autowired
     private RecordMovementUseCase recordMovement;
+
+    @Autowired
+    private AccountsApi accountsApi;
 
     @MockitoBean
     private VerificationEmailSender emailSender;
@@ -129,5 +133,22 @@ class MovimientosIntegrationTest {
 
         String token = abrirSesion("mov.nuevo", "8-930-930");
         assertThat((Integer) JsonPath.read(movimientos(token, ""), "$.length()")).isZero();
+    }
+
+    @Test
+    void unDepositoSubeElSaldoYApareceComoIngresoEnElEstadoDeCuenta() throws Exception {
+        String token = abrirSesion("mov.deposito", "8-777-123");
+        UUID cuenta = cuentaDe(token);
+
+        accountsApi.deposit(cuenta, Money.of("250.50"), "Depósito en ventanilla");
+
+        String lista = movimientos(token, "?filtro=ingresos");
+        assertThat((Integer) JsonPath.read(lista, "$.length()")).isEqualTo(1);
+        assertThat((String) JsonPath.read(lista, "$[0].titulo")).isEqualTo("Depósito en ventanilla");
+        assertThat((String) JsonPath.read(lista, "$[0].categoria")).isEqualTo("Ingreso");
+        assertThat(JsonPath.<Number>read(lista, "$[0].monto").doubleValue()).isEqualTo(250.50);
+        String cuentas = mockMvc.perform(get("/api/v1/cuentas").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<Number>read(cuentas, "$[0].saldo").doubleValue()).isEqualTo(250.50);
     }
 }

@@ -3,6 +3,8 @@ package com.galileobank.movements.infrastructure;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.galileobank.accounts.events.FundsDeposited;
+import com.galileobank.movements.application.RecordDepositMovementUseCase;
 import com.galileobank.movements.application.RecordPaymentMovementUseCase;
 import com.galileobank.movements.application.RecordTransferMovementsUseCase;
 import com.galileobank.payments.events.PaymentCompleted;
@@ -42,5 +44,16 @@ class MovementsListenersTest {
 
         verify(recordPayment).execute(
                 new RecordPaymentMovementUseCase.Command(ANA, FROM, "Electricidad", Money.of("38.75")));
+    }
+
+    @Test
+    void alEntrarUnDepositoSeAsientaElIngreso() {
+        RecordDepositMovementUseCase recordDeposit = mock(RecordDepositMovementUseCase.class);
+
+        new FundsDepositedListener(recordDeposit).on(
+                new FundsDeposited(FROM, ANA, "Depósito en ventanilla", Money.of("250.50"), NOW));
+
+        verify(recordDeposit).execute(
+                new RecordDepositMovementUseCase.Command(ANA, FROM, "Depósito en ventanilla", Money.of("250.50")));
     }
 }

@@ -20,6 +20,11 @@ public final class AccountErrors {
         return new BusinessRuleException("CUENTA_ORIGEN_INVALIDA", "Elige una de tus cuentas de depósito como origen.");
     }
 
+    /** Solo las cuentas de depósito reciben dinero de fuera; la línea de crédito de una tarjeta no. */
+    public static BusinessRuleException invalidDepositAccount() {
+        return new BusinessRuleException("CUENTA_DEPOSITO_INVALIDA", "Esa cuenta no admite depósitos.");
+    }
+
     /** Mismo error para destino inexistente, ajeno-no-permitido, tarjeta o igual al origen. */
     public static BusinessRuleException invalidDestination() {
         return new BusinessRuleException("DESTINO_NO_VALIDO", "No pudimos validar la cuenta de destino.");
