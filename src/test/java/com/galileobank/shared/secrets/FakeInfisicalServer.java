@@ -20,6 +20,8 @@ final class FakeInfisicalServer implements AutoCloseable {
     final AtomicReference<String> consultaSecretos = new AtomicReference<>();
 
     private final HttpServer server;
+    /** Cuántas veces más debe contestar 503 al login (simula Infisical aún arrancando). */
+    private final AtomicInteger loginNoDisponible = new AtomicInteger();
     private int estadoLogin = 200;
     private String respuestaLogin = "{\"accessToken\":\"token-abc\",\"expiresIn\":7200,"
             + "\"accessTokenMaxTTL\":7200,\"tokenType\":\"Bearer\"}";
@@ -35,6 +37,10 @@ final class FakeInfisicalServer implements AutoCloseable {
             try (var entrada = exchange.getRequestBody()) {
                 cuerpoLogin.set(new String(entrada.readAllBytes(), StandardCharsets.UTF_8));
             }
+            if (loginNoDisponible.getAndDecrement() > 0) {
+                responder(exchange, 503, "{}");
+                return;
+            }
             responder(exchange, estadoLogin, respuestaLogin);
         });
         server.createContext("/api/v4/secrets", exchange -> {
@@ -49,6 +55,10 @@ final class FakeInfisicalServer implements AutoCloseable {
     void loginResponde(int estado, String cuerpo) {
         this.estadoLogin = estado;
         this.respuestaLogin = cuerpo;
+    }
+
+    void loginNoDisponibleLasProximas(int veces) {
+        loginNoDisponible.set(veces);
     }
 
     void secretosResponde(int estado, String cuerpo) {

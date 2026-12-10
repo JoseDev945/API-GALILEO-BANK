@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -25,12 +26,29 @@ final class InfisicalClient {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
+    /**
+     * Tras reiniciar Docker, Infisical publica el puerto antes de poder atender (tarda ~1 min) y las
+     * primeras llamadas se cierran sin respuesta. Por eso se reintenta unos 90 s antes de rendirse.
+     */
+    static final int INTENTOS_POR_DEFECTO = 18;
+    static final Duration PAUSA_POR_DEFECTO = Duration.ofSeconds(5);
+
     private final InfisicalSettings settings;
     private final HttpClient http;
     private final JsonMapper json = JsonMapper.builder().build();
+    private final int intentos;
+    private final Duration pausa;
+    private final Consumer<String> aviso;
 
     InfisicalClient(InfisicalSettings settings) {
+        this(settings, INTENTOS_POR_DEFECTO, PAUSA_POR_DEFECTO, mensaje -> { });
+    }
+
+    InfisicalClient(InfisicalSettings settings, int intentos, Duration pausa, Consumer<String> aviso) {
         this.settings = settings;
+        this.intentos = intentos;
+        this.pausa = pausa;
+        this.aviso = aviso;
         // HTTP/1.1 explícito: por defecto el JDK pide pasar a HTTP/2 con "Upgrade: h2c" en las URL
         // http:// y algunos Infisical autoalojados (Docker) contestan 405. Solo se hacen dos llamadas
         // al arrancar, así que HTTP/2 no aporta nada. En https no cambia nada importante.
@@ -90,21 +108,49 @@ final class InfisicalClient {
                 + "&expandSecretReferences=true");
     }
 
+    /**
+     * Envía la petición reintentando solo los fallos de disponibilidad (sin conexión, o 502/503/504
+     * de un proxy que aún no tiene a Infisical listo). Un 401/403 u otro código no se reintenta:
+     * reintentar credenciales malas solo retrasaría el error y arriesgaría un bloqueo.
+     */
     private JsonNode send(HttpRequest request, String accion) {
-        try {
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() / 100 != 2) {
-                // Solo el código HTTP: el cuerpo podría traer datos que no queremos en los logs.
-                throw new IllegalStateException(
-                        "Infisical respondió HTTP " + response.statusCode() + " al " + accion);
+        for (int intento = 1; ; intento++) {
+            try {
+                HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+                int estado = response.statusCode();
+                if (estado / 100 == 2) {
+                    return json.readTree(response.body());
+                }
+                if (!esDeDisponibilidad(estado) || intento >= intentos) {
+                    // Solo el código HTTP: el cuerpo podría traer datos que no queremos en los logs.
+                    throw new IllegalStateException("Infisical respondió HTTP " + estado + " al " + accion);
+                }
+                esperar(intento, accion, "HTTP " + estado);
+            } catch (IOException e) {
+                if (intento >= intentos) {
+                    throw new IllegalStateException("No se pudo contactar a Infisical al " + accion + " ("
+                            + e.getClass().getSimpleName() + ") tras " + intentos + " intentos");
+                }
+                esperar(intento, accion, e.getClass().getSimpleName());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Se interrumpió la conexión con Infisical al " + accion);
             }
-            return json.readTree(response.body());
-        } catch (IOException e) {
-            throw new IllegalStateException(
-                    "No se pudo contactar a Infisical al " + accion + " (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private static boolean esDeDisponibilidad(int estado) {
+        return estado == 502 || estado == 503 || estado == 504;
+    }
+
+    private void esperar(int intento, String accion, String motivo) {
+        aviso.accept("Infisical aún no está listo al " + accion + " (" + motivo + "), intento " + intento + "/"
+                + intentos + "; reintentando en " + pausa.toSeconds() + " s");
+        try {
+            Thread.sleep(pausa.toMillis());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Se interrumpió la conexión con Infisical al " + accion);
+            throw new IllegalStateException("Se interrumpió la espera de Infisical al " + accion);
         }
     }
 
