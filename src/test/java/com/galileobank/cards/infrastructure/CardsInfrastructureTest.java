@@ -10,7 +10,7 @@ import com.galileobank.cards.application.IssueDebitCardUseCase;
 import com.galileobank.cards.domain.Card;
 import com.galileobank.cards.domain.CardNetwork;
 import com.galileobank.cards.domain.CardType;
-import com.galileobank.identity.application.GetHolderNameUseCase;
+import com.galileobank.identity.api.IdentityApi;
 import com.galileobank.identity.events.UserActivated;
 import com.galileobank.shared.domain.NotFoundException;
 import java.time.Instant;
@@ -122,10 +122,10 @@ class CardsInfrastructureTest {
     }
 
     @Test
-    void elNombreDelTitularSePideAIdentidadPorSuCasoDeUso() {
-        GetHolderNameUseCase holderName = mock(GetHolderNameUseCase.class);
-        when(holderName.execute(ANA)).thenReturn("ANA MORALES");
+    void elNombreDelTitularSePideAIdentidadPorSuApiPublicada() {
+        IdentityApi identity = mock(IdentityApi.class);
+        when(identity.holderNameOf(ANA)).thenReturn("ANA MORALES");
 
-        assertThat(new IdentityHolderNameProvider(holderName).holderNameOf(ANA)).isEqualTo("ANA MORALES");
+        assertThat(new IdentityHolderNameProvider(identity).holderNameOf(ANA)).isEqualTo("ANA MORALES");
     }
 }

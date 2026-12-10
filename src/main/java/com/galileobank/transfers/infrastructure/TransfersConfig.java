@@ -1,6 +1,6 @@
 package com.galileobank.transfers.infrastructure;
 
-import com.galileobank.accounts.application.MoveFundsUseCase;
+import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.shared.domain.IdGenerator;
 import com.galileobank.transfers.application.MakeTransferUseCase;
@@ -21,8 +21,8 @@ class TransfersConfig {
 
     @Bean
     MakeTransferUseCase makeTransferUseCase(
-            MoveFundsUseCase moveFunds, RecordMovementUseCase recordMovement, TransferRepository transfers,
+            AccountsApi accounts, RecordMovementUseCase recordMovement, TransferRepository transfers,
             ReferenceGenerator references, IdGenerator ids, Clock clock) {
-        return new MakeTransferUseCase(moveFunds, recordMovement, transfers, references, ids, clock);
+        return new MakeTransferUseCase(accounts, recordMovement, transfers, references, ids, clock);
     }
 }

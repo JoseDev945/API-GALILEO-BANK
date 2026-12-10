@@ -1,23 +1,23 @@
 package com.galileobank.cards.infrastructure;
 
 import com.galileobank.cards.application.HolderNameProvider;
-import com.galileobank.identity.application.GetHolderNameUseCase;
+import com.galileobank.identity.api.IdentityApi;
 import java.util.UUID;
 
 /**
- * Adaptador hacia el módulo de identidad: solo conoce su caso de uso público, que devuelve un texto, no sus
+ * Adaptador hacia el módulo de identidad: solo conoce la API publicada de identidad, que devuelve un texto, no sus
  * clases internas.
  */
 class IdentityHolderNameProvider implements HolderNameProvider {
 
-    private final GetHolderNameUseCase holderName;
+    private final IdentityApi identity;
 
-    IdentityHolderNameProvider(GetHolderNameUseCase holderName) {
-        this.holderName = holderName;
+    IdentityHolderNameProvider(IdentityApi identity) {
+        this.identity = identity;
     }
 
     @Override
     public String holderNameOf(UUID userId) {
-        return holderName.execute(userId);
+        return identity.holderNameOf(userId);
     }
 }

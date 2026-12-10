@@ -215,6 +215,25 @@ posiciones del mapa esquemático que desaparece con un mapa real.
 
 ## Eventos entre módulos
 
+## Fronteras entre módulos
+
+Un módulo solo puede depender de otro a través de dos paquetes públicos; todo lo demás (dominio, casos de uso,
+adaptadores, web) es privado:
+
+| Paquete | Para qué | Ejemplo |
+|---|---|---|
+| `<módulo>.api` | Contrato **síncrono**: lo que exige respuesta inmediata y puede fallar | `accounts.api.AccountsApi.moveFunds` (saldo suficiente, cuenta válida) |
+| `<módulo>.events` | Contrato **asíncrono**: reaccionar a algo que ya ocurrió | `identity.events.UserActivated` |
+
+- La API se publica como interfaz con tipos propios (sin entidades del dominio). Si el módulo se separa como
+  microservicio, solo cambia quién implementa la interfaz; los consumidores no se tocan.
+- Cuando el modelo del módulo ajeno no le sirve al consumidor, este define su propio puerto y un adaptador que llama
+  a la API del otro (p. ej. `cards.HolderNameProvider` → `identity.api.IdentityApi`).
+- `FronterasDeModulos` (ArchUnit) lo hace cumplir en cada build para **todos** los módulos, también los futuros.
+  Hoy queda una excepción transitoria: `movements.application`, que pasará a eventos en la siguiente tarea.
+
+## Eventos entre módulos
+
 Los módulos no se llaman entre sí: publican eventos (`shared.domain.DomainEvent`, nombrados en pasado y sin datos
 sensibles) mediante el puerto `EventPublisher`. Hoy viajan por el bus de eventos de Spring dentro del mismo proceso;
 si un módulo pasa a ser microservicio, solo cambia el adaptador (cola de mensajes). El contrato público de cada módulo

@@ -3,7 +3,7 @@ package com.galileobank.accounts.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.galileobank.accounts.application.MoveFundsUseCase.Target;
+import com.galileobank.accounts.api.AccountsApi.Target;
 import com.galileobank.accounts.domain.Account;
 import com.galileobank.accounts.domain.AccountType;
 import com.galileobank.shared.domain.BusinessRuleException;
@@ -26,7 +26,7 @@ class MoveFundsUseCaseTest {
     private static final UUID LUIS = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-00000000000b");
 
     private final FakeAccounts accounts = new FakeAccounts();
-    private final MoveFundsUseCase moveFunds = new MoveFundsUseCase(accounts);
+    private final MoveFundsUseCase useCase = new MoveFundsUseCase(accounts);
 
     private Account ahorrosDeAna = accounts.add(ANA, AccountType.AHORROS, "1111111111", "100.00");
     private Account corrienteDeAna = accounts.add(ANA, AccountType.CORRIENTE, "2222222222", "5.00");
@@ -43,7 +43,7 @@ class MoveFundsUseCaseTest {
 
     @Test
     void entreCuentasPropiasDebitaElOrigenYAcreditaElDestino() {
-        var result = moveFunds.execute(ANA, ahorrosDeAna.id(), new Target.OwnAccount(corrienteDeAna.id()),
+        var result = useCase.moveFunds(ANA, ahorrosDeAna.id(), new Target.OwnAccount(corrienteDeAna.id()),
                 Money.of("40.00"), Money.ZERO);
 
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("60.00"));
@@ -57,7 +57,7 @@ class MoveFundsUseCaseTest {
 
     @Test
     void aUnTerceroPorNumeroDeCuentaAcreditaAlOtroCliente() {
-        var result = moveFunds.execute(ANA, ahorrosDeAna.id(), new Target.AccountNumber("4444444444"),
+        var result = useCase.moveFunds(ANA, ahorrosDeAna.id(), new Target.AccountNumber("4444444444"),
                 Money.of("25.00"), Money.ZERO);
 
         assertThat(balanceOf(ahorrosDeLuis)).isEqualTo(Money.of("25.00"));
@@ -67,7 +67,7 @@ class MoveFundsUseCaseTest {
 
     @Test
     void aOtroBancoSoloDebitaMontoMasComisionYNoAcreditaNada() {
-        var result = moveFunds.execute(ANA, ahorrosDeAna.id(), new Target.OtherBank(), Money.of("10.00"),
+        var result = useCase.moveFunds(ANA, ahorrosDeAna.id(), new Target.OtherBank(), Money.of("10.00"),
                 Money.of("0.25"));
 
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("89.75"));
@@ -76,7 +76,7 @@ class MoveFundsUseCaseTest {
 
     @Test
     void sinSaldoParaMontoMasComisionNoSeMueveNada() {
-        assertThatThrownBy(() -> moveFunds.execute(ANA, ahorrosDeAna.id(), new Target.OtherBank(),
+        assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), new Target.OtherBank(),
                 Money.of("100.00"), Money.of("0.25"))).satisfies(e -> assertCode(e, "SALDO_INSUFICIENTE"));
 
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("100.00"));
@@ -87,11 +87,11 @@ class MoveFundsUseCaseTest {
         Target destino = new Target.AccountNumber("4444444444");
         Money uno = Money.of("1");
 
-        assertThatThrownBy(() -> moveFunds.execute(LUIS, ahorrosDeAna.id(), destino, uno, Money.ZERO))
+        assertThatThrownBy(() -> useCase.moveFunds(LUIS, ahorrosDeAna.id(), destino, uno, Money.ZERO))
                 .satisfies(e -> assertCode(e, "CUENTA_ORIGEN_INVALIDA")); // cuenta de otro cliente
-        assertThatThrownBy(() -> moveFunds.execute(ANA, tarjetaDeAna.id(), destino, uno, Money.ZERO))
+        assertThatThrownBy(() -> useCase.moveFunds(ANA, tarjetaDeAna.id(), destino, uno, Money.ZERO))
                 .satisfies(e -> assertCode(e, "CUENTA_ORIGEN_INVALIDA")); // tarjeta de crédito
-        assertThatThrownBy(() -> moveFunds.execute(ANA, UUID.randomUUID(), destino, uno, Money.ZERO))
+        assertThatThrownBy(() -> useCase.moveFunds(ANA, UUID.randomUUID(), destino, uno, Money.ZERO))
                 .satisfies(e -> assertCode(e, "CUENTA_ORIGEN_INVALIDA")); // no existe
 
         assertThat(balanceOf(ahorrosDeLuis)).isEqualTo(Money.ZERO);
@@ -110,7 +110,7 @@ class MoveFundsUseCaseTest {
                 new Target.AccountNumber("9999999999"));      // número inexistente
 
         for (Target destino : invalidos) {
-            assertThatThrownBy(() -> moveFunds.execute(ANA, ahorrosDeAna.id(), destino, uno, Money.ZERO))
+            assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), destino, uno, Money.ZERO))
                     .satisfies(e -> assertCode(e, "DESTINO_NO_VALIDO"));
         }
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("100.00"));
@@ -120,11 +120,11 @@ class MoveFundsUseCaseTest {
     void rechazaMontoNoPositivoOComisionNegativa() {
         Target otro = new Target.OtherBank();
 
-        assertThatThrownBy(() -> moveFunds.execute(ANA, ahorrosDeAna.id(), otro, Money.ZERO, Money.ZERO))
+        assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), otro, Money.ZERO, Money.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> moveFunds.execute(ANA, ahorrosDeAna.id(), otro, Money.of("1"), Money.of("-0.25")))
+        assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), otro, Money.of("1"), Money.of("-0.25")))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> moveFunds.execute(ANA, ahorrosDeAna.id(), otro, null, Money.ZERO))
+        assertThatThrownBy(() -> useCase.moveFunds(ANA, ahorrosDeAna.id(), otro, null, Money.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(balanceOf(ahorrosDeAna)).isEqualTo(Money.of("100.00"));
     }

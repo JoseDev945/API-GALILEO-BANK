@@ -1,5 +1,6 @@
 package com.galileobank.accounts.infrastructure;
 
+import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.accounts.application.AccountNumberGenerator;
 import com.galileobank.accounts.application.AccountRepository;
 import com.galileobank.accounts.application.ListAccountsUseCase;
@@ -31,7 +32,7 @@ class AccountsConfig {
     }
 
     @Bean
-    MoveFundsUseCase moveFundsUseCase(AccountRepository accounts) {
+    AccountsApi accountsApi(AccountRepository accounts) {
         return new MoveFundsUseCase(accounts);
     }
 }
