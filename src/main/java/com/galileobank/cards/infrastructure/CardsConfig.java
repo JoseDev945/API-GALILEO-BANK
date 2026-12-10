@@ -6,7 +6,7 @@ import com.galileobank.cards.application.HolderNameProvider;
 import com.galileobank.cards.application.IssueDebitCardUseCase;
 import com.galileobank.cards.application.ListCardsUseCase;
 import com.galileobank.cards.application.UpdateCardSettingsUseCase;
-import com.galileobank.identity.application.GetHolderNameUseCase;
+import com.galileobank.identity.api.IdentityApi;
 import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
@@ -22,8 +22,8 @@ class CardsConfig {
     }
 
     @Bean
-    HolderNameProvider holderNameProvider(GetHolderNameUseCase holderName) {
-        return new IdentityHolderNameProvider(holderName);
+    HolderNameProvider holderNameProvider(IdentityApi identity) {
+        return new IdentityHolderNameProvider(identity);
     }
 
     @Bean

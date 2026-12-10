@@ -38,9 +38,7 @@ class ArquitecturaTest {
             .should().dependOnClassesThat().resideInAnyPackage("..identity.infrastructure..")
             .because("los controladores usan casos de uso, no adaptadores concretos");
 
+    /** Vale para todos los módulos, también los que se agreguen después. Ver {@link FronterasDeModulos}. */
     @ArchTest
-    static final ArchRule losModulosNoSeAccedenPorSusEntranas = noClasses()
-            .that().resideOutsideOfPackages("..identity..", "com.galileobank")
-            .should().dependOnClassesThat().resideInAnyPackage("..identity.domain..", "..identity.infrastructure..")
-            .because("un módulo solo expone sus casos de uso; así puede separarse como microservicio");
+    static final ArchRule losModulosSoloSeVenPorSuApiYSusEventos = FronterasDeModulos.soloPorApiOEventos();
 }

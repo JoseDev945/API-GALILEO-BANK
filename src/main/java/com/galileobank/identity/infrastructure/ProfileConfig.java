@@ -1,5 +1,6 @@
 package com.galileobank.identity.infrastructure;
 
+import com.galileobank.identity.api.IdentityApi;
 import com.galileobank.identity.application.GetHolderNameUseCase;
 import com.galileobank.identity.application.GetProfileUseCase;
 import com.galileobank.identity.application.UpdateContactUseCase;
@@ -22,7 +23,7 @@ class ProfileConfig {
     }
 
     @Bean
-    GetHolderNameUseCase getHolderNameUseCase(UserRepository users) {
+    IdentityApi identityApi(UserRepository users) {
         return new GetHolderNameUseCase(users);
     }
 }

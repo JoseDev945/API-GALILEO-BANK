@@ -10,7 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.galileobank.accounts.application.MoveFundsUseCase;
+import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.accounts.domain.AccountErrors;
 import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.payments.domain.PaymentReceipt;
@@ -36,10 +36,10 @@ class PayScheduledPaymentUseCaseTest {
             "Electricidad", "NIS-0045123", Money.of("38.75"), LocalDate.of(2026, 12, 10), NOW);
 
     private final ScheduledPaymentRepository payments = mock(ScheduledPaymentRepository.class);
-    private final MoveFundsUseCase moveFunds = mock(MoveFundsUseCase.class);
+    private final AccountsApi accounts = mock(AccountsApi.class);
     private final RecordMovementUseCase recordMovement = mock(RecordMovementUseCase.class);
     private final PayScheduledPaymentUseCase pay =
-            new PayScheduledPaymentUseCase(payments, moveFunds, recordMovement, Clock.fixed(NOW, ZoneOffset.UTC));
+            new PayScheduledPaymentUseCase(payments, accounts, recordMovement, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void cobraSinComisionHaciaFueraDelBancoYAsientaElGasto() {
@@ -47,9 +47,9 @@ class PayScheduledPaymentUseCaseTest {
 
         PaymentReceipt receipt = pay.execute(ANA, PAYMENT_ID, ACCOUNT);
 
-        var order = inOrder(payments, moveFunds, recordMovement);
+        var order = inOrder(payments, accounts, recordMovement);
         order.verify(payments).removeByIdAndOwner(PAYMENT_ID, ANA); // primero se reclama
-        order.verify(moveFunds).execute(eq(ANA), eq(ACCOUNT), any(MoveFundsUseCase.Target.OtherBank.class),
+        order.verify(accounts).moveFunds(eq(ANA), eq(ACCOUNT), any(AccountsApi.Target.OtherBank.class),
                 eq(Money.of("38.75")), eq(Money.ZERO));
         order.verify(recordMovement).execute(ANA, ACCOUNT, "Pago de Electricidad", "Servicios", Money.of("-38.75"));
         verify(payments, never()).save(any());
@@ -64,14 +64,14 @@ class PayScheduledPaymentUseCaseTest {
         assertThatThrownBy(() -> pay.execute(ANA, PAYMENT_ID, ACCOUNT))
                 .isInstanceOfSatisfying(NotFoundException.class,
                         e -> assertThat(e.code()).isEqualTo("PAGO_NO_ENCONTRADO"));
-        verify(moveFunds, never()).execute(any(), any(), any(), any(), any());
+        verify(accounts, never()).moveFunds(any(), any(), any(), any(), any());
         verify(recordMovement, never()).execute(any(), any(), any(), any(), any());
     }
 
     @Test
     void siElCobroFallaElPagoVuelveALaListaYNoSeAsientaNada() {
         when(payments.removeByIdAndOwner(PAYMENT_ID, ANA)).thenReturn(Optional.of(PAYMENT));
-        when(moveFunds.execute(any(), any(), any(), any(), any())).thenThrow(AccountErrors.insufficientFunds());
+        when(accounts.moveFunds(any(), any(), any(), any(), any())).thenThrow(AccountErrors.insufficientFunds());
 
         assertThatThrownBy(() -> pay.execute(ANA, PAYMENT_ID, ACCOUNT))
                 .isInstanceOfSatisfying(BusinessRuleException.class,

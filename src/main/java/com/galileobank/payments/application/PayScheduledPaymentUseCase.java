@@ -1,6 +1,6 @@
 package com.galileobank.payments.application;
 
-import com.galileobank.accounts.application.MoveFundsUseCase;
+import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.payments.domain.PaymentErrors;
 import com.galileobank.payments.domain.PaymentReceipt;
@@ -25,15 +25,15 @@ public class PayScheduledPaymentUseCase {
     private static final String CATEGORY_SERVICES = "Servicios";
 
     private final ScheduledPaymentRepository payments;
-    private final MoveFundsUseCase moveFunds;
+    private final AccountsApi accounts;
     private final RecordMovementUseCase recordMovement;
     private final Clock clock;
 
     public PayScheduledPaymentUseCase(
-            ScheduledPaymentRepository payments, MoveFundsUseCase moveFunds, RecordMovementUseCase recordMovement,
+            ScheduledPaymentRepository payments, AccountsApi accounts, RecordMovementUseCase recordMovement,
             Clock clock) {
         this.payments = payments;
-        this.moveFunds = moveFunds;
+        this.accounts = accounts;
         this.recordMovement = recordMovement;
         this.clock = clock;
     }
@@ -42,7 +42,7 @@ public class PayScheduledPaymentUseCase {
         ScheduledPayment payment = payments.removeByIdAndOwner(paymentId, ownerId)
                 .orElseThrow(PaymentErrors::notFound);
         try {
-            moveFunds.execute(ownerId, fromAccountId, new MoveFundsUseCase.Target.OtherBank(), payment.amount(), Money.ZERO);
+            accounts.moveFunds(ownerId, fromAccountId, new AccountsApi.Target.OtherBank(), payment.amount(), Money.ZERO);
         } catch (RuntimeException failed) {
             // El dinero no se movió: el pago vuelve a «Próximos pagos» para que el cliente pueda reintentar.
             payments.save(payment);

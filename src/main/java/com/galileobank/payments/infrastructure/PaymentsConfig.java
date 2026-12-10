@@ -1,6 +1,6 @@
 package com.galileobank.payments.infrastructure;
 
-import com.galileobank.accounts.application.MoveFundsUseCase;
+import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.payments.application.CancelScheduledPaymentUseCase;
 import com.galileobank.payments.application.ListPaymentCategoriesUseCase;
@@ -41,9 +41,9 @@ class PaymentsConfig {
 
     @Bean
     PayScheduledPaymentUseCase payScheduledPaymentUseCase(
-            ScheduledPaymentRepository payments, MoveFundsUseCase moveFunds, RecordMovementUseCase recordMovement,
+            ScheduledPaymentRepository payments, AccountsApi accounts, RecordMovementUseCase recordMovement,
             Clock clock) {
-        return new PayScheduledPaymentUseCase(payments, moveFunds, recordMovement, clock);
+        return new PayScheduledPaymentUseCase(payments, accounts, recordMovement, clock);
     }
 
     @Bean

@@ -1,7 +1,7 @@
 package com.galileobank.transfers.application;
 
-import com.galileobank.accounts.application.MoveFundsUseCase;
-import com.galileobank.accounts.application.MoveFundsUseCase.Target;
+import com.galileobank.accounts.api.AccountsApi;
+import com.galileobank.accounts.api.AccountsApi.Target;
 import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.shared.domain.IdGenerator;
 import com.galileobank.shared.domain.Money;
@@ -25,7 +25,7 @@ public class MakeTransferUseCase {
     private static final int OTHER_BANK_MIN = 3;
     private static final int OTHER_BANK_MAX = 60;
 
-    private final MoveFundsUseCase moveFunds;
+    private final AccountsApi accounts;
     private final RecordMovementUseCase recordMovement;
     private final TransferRepository transfers;
     private final ReferenceGenerator references;
@@ -33,9 +33,9 @@ public class MakeTransferUseCase {
     private final Clock clock;
 
     public MakeTransferUseCase(
-            MoveFundsUseCase moveFunds, RecordMovementUseCase recordMovement, TransferRepository transfers,
+            AccountsApi accounts, RecordMovementUseCase recordMovement, TransferRepository transfers,
             ReferenceGenerator references, IdGenerator ids, Clock clock) {
-        this.moveFunds = moveFunds;
+        this.accounts = accounts;
         this.recordMovement = recordMovement;
         this.transfers = transfers;
         this.references = references;
@@ -47,7 +47,7 @@ public class MakeTransferUseCase {
         Target target = targetOf(command);
         Money fee = command.mode().fee();
 
-        MoveFundsUseCase.Result moved = moveFunds.execute(
+        AccountsApi.Result moved = accounts.moveFunds(
                 command.ownerId(), command.fromAccountId(), target, command.amount(), fee);
 
         String destination = moved.credited() == null
