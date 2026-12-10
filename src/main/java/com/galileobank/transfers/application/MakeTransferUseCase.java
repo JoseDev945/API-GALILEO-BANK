@@ -7,8 +7,11 @@ import com.galileobank.shared.domain.IdGenerator;
 import com.galileobank.shared.domain.Money;
 import com.galileobank.transfers.domain.Transfer;
 import com.galileobank.transfers.domain.TransferErrors;
+import com.galileobank.transfers.domain.TransferMode;
 import com.galileobank.transfers.events.TransferCompleted;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -31,37 +34,72 @@ public class MakeTransferUseCase {
     private final ReferenceGenerator references;
     private final IdGenerator ids;
     private final Clock clock;
+    private final TransferLimits limits;
+    /** Un cerrojo por cliente (a franjas): la revisión del límite y el guardado de la transferencia no se intercalan. */
+    private final Object[] ownerLocks = new Object[64];
 
     public MakeTransferUseCase(
             AccountsApi accounts, EventPublisher events, TransferRepository transfers,
-            ReferenceGenerator references, IdGenerator ids, Clock clock) {
+            ReferenceGenerator references, IdGenerator ids, Clock clock, TransferLimits limits) {
         this.accounts = accounts;
         this.events = events;
         this.transfers = transfers;
         this.references = references;
         this.ids = ids;
         this.clock = clock;
+        this.limits = limits;
+        for (int i = 0; i < ownerLocks.length; i++) {
+            ownerLocks[i] = new Object();
+        }
     }
 
     public Transfer execute(MakeTransferCommand command) {
         Target target = targetOf(command);
         Money fee = command.mode().fee();
 
-        AccountsApi.Result moved = accounts.moveFunds(
-                command.ownerId(), command.fromAccountId(), target, command.amount(), fee);
-
-        String destination = moved.credited() == null
-                ? command.destination().strip()
-                : moved.credited().name() + " •••• " + moved.credited().last4();
-        Transfer transfer = new Transfer(ids.next(), command.ownerId(), command.mode(), command.fromAccountId(),
-                destination, command.amount(), fee, command.concept(), uniqueReference(), clock.instant());
-
-        transfers.save(transfer);
+        AccountsApi.Result moved;
+        Transfer transfer;
+        // Revisar el límite diario y guardar la transferencia es un solo paso por cliente: dos envíos simultáneos
+        // no pueden pasar los dos con el mismo cupo. (Con varias instancias o SQL Server esto debe ser una
+        // transacción serializable o una reserva de cupo en la base; el cerrojo solo cubre un proceso.)
+        synchronized (ownerLocks[Math.floorMod(command.ownerId().hashCode(), ownerLocks.length)]) {
+            enforceLimits(command);
+            moved = accounts.moveFunds(
+                    command.ownerId(), command.fromAccountId(), target, command.amount(), fee);
+            String destination = moved.credited() == null
+                    ? command.destination().strip()
+                    : moved.credited().name() + " •••• " + moved.credited().last4();
+            transfer = new Transfer(ids.next(), command.ownerId(), command.mode(), command.fromAccountId(),
+                    destination, command.amount(), fee, command.concept(), uniqueReference(), clock.instant());
+            transfers.save(transfer);
+        }
         // Se avisa solo cuando el comprobante ya quedó guardado; los asientos los decide quien escucha.
-        events.publish(new TransferCompleted(transfer.id(), command.ownerId(), command.fromAccountId(), destination,
-                command.amount(), fee, moved.credited() == null ? null : moved.credited().ownerId(),
+        events.publish(new TransferCompleted(transfer.id(), command.ownerId(), command.fromAccountId(),
+                transfer.destination(), command.amount(), fee,
+                moved.credited() == null ? null : moved.credited().ownerId(),
                 moved.credited() == null ? null : moved.credited().accountId(), transfer.occurredAt()));
         return transfer;
+    }
+
+    /**
+     * Aplica los límites a lo que sale de las cuentas del cliente. Entre cuentas propias no hay límite: el dinero no
+     * sale de él. Se revisa antes de mover nada, así que un rechazo no toca saldos.
+     */
+    private void enforceLimits(MakeTransferCommand command) {
+        if (command.mode() == TransferMode.PROPIAS) {
+            return;
+        }
+        if (command.amount().compareTo(limits.perTransfer()) > 0) {
+            throw TransferErrors.perTransferLimit(limits.perTransfer());
+        }
+        // «El día» es el del banco (su zona), no el del servidor ni el del cliente.
+        LocalDate today = LocalDate.now(clock.withZone(limits.zone()));
+        Instant from = today.atStartOfDay(limits.zone()).toInstant();
+        Instant to = today.plusDays(1).atStartOfDay(limits.zone()).toInstant();
+        Money remaining = limits.perDay().minus(transfers.sentOutsideOwnAccounts(command.ownerId(), from, to));
+        if (command.amount().compareTo(remaining) > 0) {
+            throw TransferErrors.dailyLimit(remaining.isNegative() ? Money.ZERO : remaining);
+        }
     }
 
     /** Interpreta el destino según el modo. Cualquier destino mal formado da el mismo error genérico. */

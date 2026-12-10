@@ -205,4 +205,37 @@ class TransferenciasIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.otros").value(0.25));
     }
+
+    @Test
+    void unaTransferenciaAUnTerceroQueSuperaElMaximoPorOperacionSeRechazaYNoMueveNada() throws Exception {
+        String tokenAna = abrirSesion("transf.limite1", "8-1400-1400");
+        String tokenLuis = abrirSesion("transf.limite2", "8-1410-1410");
+        Account deAna = ahorrosDe(tokenAna);
+        Account deLuis = ahorrosDe(tokenLuis);
+        fondear(deAna, "9000.00");
+
+        transferir(tokenAna, "terceros", deAna.id(), deLuis.number(), "5000.01")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("LIMITE_POR_TRANSFERENCIA"));
+
+        assertThat(saldo(deAna)).isEqualTo(Money.of("9000.00"));
+        assertThat(saldo(deLuis)).isEqualTo(Money.ZERO);
+    }
+
+    @Test
+    void elLimiteDiarioSeAcumulaEntreTransferenciasPeroNoAplicaEntreCuentasPropias() throws Exception {
+        String tokenAna = abrirSesion("transf.limite3", "8-1420-1420");
+        String tokenLuis = abrirSesion("transf.limite4", "8-1430-1430");
+        Account deAna = ahorrosDe(tokenAna);
+        Account deLuis = ahorrosDe(tokenLuis);
+        fondear(deAna, "20000.00");
+
+        transferir(tokenAna, "terceros", deAna.id(), deLuis.number(), "5000.00").andExpect(status().isCreated());
+        transferir(tokenAna, "terceros", deAna.id(), deLuis.number(), "5000.00").andExpect(status().isCreated());
+        transferir(tokenAna, "terceros", deAna.id(), deLuis.number(), "0.01")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("LIMITE_DIARIO"));
+
+        assertThat(saldo(deAna)).isEqualTo(Money.of("10000.00"));
+    }
 }
