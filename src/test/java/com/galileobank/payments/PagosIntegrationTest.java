@@ -187,9 +187,20 @@ class PagosIntegrationTest {
         mockMvc.perform(get("/api/v1/notificaciones").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(jsonPath("$[0].titulo").value("Cargo en tu cuenta"));
 
+        // El historial recuerda lo que ya se pagó (y «Próximos pagos» ya no lo tiene).
+        mockMvc.perform(get(URL + "/historial").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].titulo").value("Electricidad"))
+                .andExpect(jsonPath("$[0].monto").value(38.75))
+                .andExpect(jsonPath("$[0].origenId").value(cuenta.id().toString()));
+
         // El segundo toque del botón no vuelve a cobrar.
         pagar(token, id, cuenta.id()).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAGO_NO_ENCONTRADO"));
         assertThat(accounts.findById(cuenta.id()).orElseThrow().balance()).isEqualTo(Money.of("61.25"));
+        mockMvc.perform(get(URL + "/historial").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(jsonPath("$.length()").value(1)); // el segundo toque no duplicó el historial
     }
 
     @Test
@@ -207,6 +218,11 @@ class PagosIntegrationTest {
                 .andExpect(jsonPath("$.code").value("CUENTA_ORIGEN_INVALIDA"));
 
         assertThat(accounts.findById(ajena.id()).orElseThrow().balance()).isEqualTo(Money.of("500.00"));
+        // Un cobro rechazado no deja rastro en el historial de nadie.
+        mockMvc.perform(get(URL + "/historial").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get(URL + "/historial").header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenOtro))
+                .andExpect(jsonPath("$.length()").value(0));
         proximos(token).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(id));
         // Y el pago de otro cliente no se puede cobrar aunque se tenga saldo.
         pagar(tokenOtro, id, ajena.id()).andExpect(status().isNotFound());
@@ -231,6 +247,7 @@ class PagosIntegrationTest {
     void sinTokenNoSeVeNiSeProgramaNada() throws Exception {
         mockMvc.perform(get(URL + "/categorias")).andExpect(status().isUnauthorized());
         mockMvc.perform(get(URL + "/proximos")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(URL + "/historial")).andExpect(status().isUnauthorized());
         // Una escritura sin token la corta CSRF con 403 antes de llegar a autenticar (ver SecurityConfig).
         mockMvc.perform(post(URL + "/programados").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());

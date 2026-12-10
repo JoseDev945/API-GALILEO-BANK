@@ -2,6 +2,7 @@ package com.galileobank.payments.web;
 
 import com.galileobank.payments.application.CancelScheduledPaymentUseCase;
 import com.galileobank.payments.application.ListPaymentCategoriesUseCase;
+import com.galileobank.payments.application.ListPaymentHistoryUseCase;
 import com.galileobank.payments.application.ListUpcomingPaymentsUseCase;
 import com.galileobank.payments.application.PayScheduledPaymentUseCase;
 import com.galileobank.payments.application.SchedulePaymentUseCase;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,17 +44,19 @@ public class PagosController {
     private final SchedulePaymentUseCase schedule;
     private final CancelScheduledPaymentUseCase cancel;
     private final PayScheduledPaymentUseCase pay;
+    private final ListPaymentHistoryUseCase history;
     private final Clock clock;
 
     public PagosController(
             ListPaymentCategoriesUseCase listCategories, ListUpcomingPaymentsUseCase listUpcoming,
             SchedulePaymentUseCase schedule, CancelScheduledPaymentUseCase cancel, PayScheduledPaymentUseCase pay,
-            Clock clock) {
+            ListPaymentHistoryUseCase history, Clock clock) {
         this.listCategories = listCategories;
         this.listUpcoming = listUpcoming;
         this.schedule = schedule;
         this.cancel = cancel;
         this.pay = pay;
+        this.history = history;
         this.clock = clock;
     }
 
@@ -75,6 +79,20 @@ public class PagosController {
     public List<PagoProximoResponse> proximos(Principal principal) {
         return listUpcoming.execute(AuthenticatedUser.idOf(principal)).stream()
                 .map(p -> PagoProximoResponse.from(p, clock)).toList();
+    }
+
+    @GetMapping("/historial")
+    @Operation(summary = "Historial de pagos",
+            description = "Pagos de servicios ya cobrados del cliente autenticado, el más reciente primero. "
+                    + "Complementa «Próximos pagos»: aquí está lo que ya se pagó.")
+    @ApiResponse(responseCode = "200", description = "Lista de comprobantes (vacía si no ha pagado nada)")
+    @ApiResponse(responseCode = "401", description = "Sin token o token vencido (`NO_AUTENTICADO`)",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    public List<PagoRealizadoResponse> historial(
+            Principal principal,
+            @Parameter(description = "Cuántos devolver (1 a 100)") @RequestParam(defaultValue = "50") int limite) {
+        return history.execute(AuthenticatedUser.idOf(principal), limite).stream()
+                .map(PagoRealizadoResponse::from).toList();
     }
 
     @PostMapping("/programados")

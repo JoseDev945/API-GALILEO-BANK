@@ -38,9 +38,10 @@ class PayScheduledPaymentUseCaseTest {
 
     private final ScheduledPaymentRepository payments = mock(ScheduledPaymentRepository.class);
     private final AccountsApi accounts = mock(AccountsApi.class);
+    private final PaymentReceiptRepository receipts = mock(PaymentReceiptRepository.class);
     private final EventPublisher events = mock(EventPublisher.class);
     private final PayScheduledPaymentUseCase pay =
-            new PayScheduledPaymentUseCase(payments, accounts, events, Clock.fixed(NOW, ZoneOffset.UTC));
+            new PayScheduledPaymentUseCase(payments, accounts, receipts, events, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void cobraSinComisionHaciaFueraDelBancoYPublicaElPagoCompletado() {
@@ -48,15 +49,16 @@ class PayScheduledPaymentUseCaseTest {
 
         PaymentReceipt receipt = pay.execute(ANA, PAYMENT_ID, ACCOUNT);
 
-        var order = inOrder(payments, accounts, events);
+        var order = inOrder(payments, accounts, receipts, events);
         order.verify(payments).removeByIdAndOwner(PAYMENT_ID, ANA); // primero se reclama
         order.verify(accounts).moveFunds(eq(ANA), eq(ACCOUNT), any(AccountsApi.Target.OtherBank.class),
                 eq(Money.of("38.75")), eq(Money.ZERO));
+        order.verify(receipts).save(receipt); // el historial queda antes de avisar
         order.verify(events).publish(new PaymentCompleted(
                 PAYMENT_ID, ANA, ACCOUNT, "Electricidad", Money.of("38.75"), NOW)); // solo si el dinero salió
         verify(payments, never()).save(any());
         assertThat(receipt).isEqualTo(new PaymentReceipt(
-                PAYMENT_ID, "Electricidad", "NIS-0045123", Money.of("38.75"), ACCOUNT, NOW));
+                PAYMENT_ID, ANA, "Electricidad", "NIS-0045123", Money.of("38.75"), ACCOUNT, NOW));
     }
 
     @Test
@@ -68,6 +70,7 @@ class PayScheduledPaymentUseCaseTest {
                         e -> assertThat(e.code()).isEqualTo("PAGO_NO_ENCONTRADO"));
         verify(accounts, never()).moveFunds(any(), any(), any(), any(), any());
         verify(events, never()).publish(any());
+        verify(receipts, never()).save(any());
     }
 
     @Test
@@ -80,5 +83,6 @@ class PayScheduledPaymentUseCaseTest {
                         e -> assertThat(e.code()).isEqualTo("SALDO_INSUFICIENTE"));
         verify(payments).save(PAYMENT);
         verify(events, never()).publish(any());
+        verify(receipts, never()).save(any()); // no hay historial de un pago que no se cobró
     }
 }
