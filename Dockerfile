@@ -16,6 +16,13 @@ RUN ./mvnw -B -q package -DskipTests
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 
+# Parche de seguridad de glibc: la imagen base de Temurin tarda en reconstruirse y el escaneo Trivy del
+# pipeline (falla con HIGH/CRITICAL) se pone en rojo por CVE ya corregidos en los repositorios de Ubuntu.
+# Solo se actualizan estos paquetes (no un upgrade completo) para no cambiar el resto de la imagen.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin libc-gconv-modules-extra locales \
+    && rm -rf /var/lib/apt/lists/*
+
 # Usuario sin privilegios: si alguien vulnera la app no obtiene root en el contenedor.
 RUN useradd --system --uid 10001 galileo
 USER galileo
