@@ -42,6 +42,9 @@ al contenedor, y todo lo demás (`JWT_SECRET`, `SPRING_MAIL_*`, conexión a SQL 
 - **Falla cerrado:** si está activado y faltan variables, las credenciales son inválidas o Infisical no responde, la
   aplicación no arranca (no se levanta con secretos a medias). Los errores nombran la variable o el código HTTP,
   nunca valores ni el cuerpo de la respuesta; el log solo dice cuántos secretos se cargaron.
+- **Reintenta si Infisical aún arranca:** tras reiniciar Docker, Infisical tarda ~1 min en atender aunque su puerto ya
+  esté abierto. Ante falta de conexión o un 502/503/504 la API espera 5 s y reintenta hasta 18 veces (~90 s), avisando
+  en el log. Un 401/403 u otro error **no** se reintenta.
 - La identidad de máquina debe tener permiso de **solo lectura** sobre el ambiente y la carpeta indicados.
 - Los secretos se leen una sola vez al arrancar: rotar uno exige reiniciar la instancia.
 - Implementación: `shared.secrets.InfisicalEnvironmentPostProcessor` (usa `GET /api/v4/secrets` de Infisical).

@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -68,9 +71,49 @@ class InfisicalClientTest {
 
     @Test
     void siNoHayConexionFallaSinExponerDetallesDeRed() {
-        // Puerto 1: nadie escucha, la conexión es rechazada.
-        assertThatThrownBy(() -> new InfisicalClient(settings("http://127.0.0.1:1")).fetchSecrets())
+        // Puerto 1: nadie escucha, la conexión es rechazada. Pausa mínima para no alargar la prueba.
+        InfisicalClient cliente = new InfisicalClient(settings("http://127.0.0.1:1"), 3, Duration.ofMillis(1), m -> { });
+        assertThatThrownBy(cliente::fetchSecrets)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("No se pudo contactar a Infisical");
+                .hasMessageContaining("No se pudo contactar a Infisical")
+                .hasMessageContaining("tras 3 intentos");
+    }
+
+    @Test
+    void siInfisicalTodaviaArrancaReintentaYAlFinalCarga() throws IOException {
+        try (FakeInfisicalServer infisical = new FakeInfisicalServer()) {
+            infisical.loginNoDisponibleLasProximas(2);
+            List<String> avisos = new ArrayList<>();
+
+            Map<String, Object> secretos = new InfisicalClient(
+                            settings(infisical.url()), 5, Duration.ofMillis(1), avisos::add)
+                    .fetchSecrets();
+
+            assertThat(secretos).containsEntry("JWT_SECRET", "valor-jwt");
+            assertThat(avisos).hasSize(2).allSatisfy(a -> assertThat(a)
+                    .contains("aún no está listo").doesNotContain("super-secreto"));
+        }
+    }
+
+    @Test
+    void siInfisicalNuncaSeRecuperaSeRindeTrasLosIntentos() throws IOException {
+        try (FakeInfisicalServer infisical = new FakeInfisicalServer()) {
+            infisical.loginNoDisponibleLasProximas(100);
+            InfisicalClient cliente = new InfisicalClient(settings(infisical.url()), 3, Duration.ofMillis(1), m -> { });
+
+            assertThatThrownBy(cliente::fetchSecrets).hasMessageContaining("HTTP 503");
+            assertThat(infisical.llamadas.get()).isEqualTo(3);
+        }
+    }
+
+    @Test
+    void lasCredencialesRechazadasNoSeReintentan() throws IOException {
+        try (FakeInfisicalServer infisical = new FakeInfisicalServer()) {
+            infisical.loginResponde(401, "{}");
+            InfisicalClient cliente = new InfisicalClient(settings(infisical.url()), 5, Duration.ofMillis(1), m -> { });
+
+            assertThatThrownBy(cliente::fetchSecrets).hasMessageContaining("HTTP 401");
+            assertThat(infisical.llamadas.get()).isEqualTo(1);
+        }
     }
 }

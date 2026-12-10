@@ -45,7 +45,8 @@ public class InfisicalEnvironmentPostProcessor implements EnvironmentPostProcess
         }
         settings.validate();
 
-        Map<String, Object> secrets = new InfisicalClient(settings).fetchSecrets();
+        Map<String, Object> secrets = new InfisicalClient(settings, InfisicalClient.INTENTOS_POR_DEFECTO, InfisicalClient.PAUSA_POR_DEFECTO, log::warn)
+                .fetchSecrets();
 
         // SystemEnvironmentPropertySource: aplica las mismas reglas que las variables de entorno,
         // de modo que SPRING_MAIL_HOST también llena spring.mail.host.
