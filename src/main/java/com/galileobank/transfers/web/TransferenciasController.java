@@ -59,8 +59,9 @@ public class TransferenciasController {
     @ApiResponse(responseCode = "401", description = "Sin token o token vencido (`NO_AUTENTICADO`)",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = """
-            Regla de negocio: `SALDO_INSUFICIENTE`, `CUENTA_ORIGEN_INVALIDA` o `DESTINO_NO_VALIDO` (el mismo error \
-            para destino inexistente, no permitido o igual al origen).""",
+            Regla de negocio: `SALDO_INSUFICIENTE`, `CUENTA_ORIGEN_INVALIDA`, `DESTINO_NO_VALIDO` (el mismo error \
+            para destino inexistente, no permitido o igual al origen), `LIMITE_POR_TRANSFERENCIA` o `LIMITE_DIARIO` \
+            (solo a terceros y otros bancos; entre cuentas propias no hay límite).""",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public TransferenciaResponse transferir(Principal principal, @Valid @RequestBody TransferenciaRequest request) {
         return TransferenciaResponse.from(makeTransfer.execute(request.toCommand(AuthenticatedUser.idOf(principal))));

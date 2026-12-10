@@ -40,4 +40,26 @@ class TransfersInfrastructureTest {
 
         assertThat(vistas.size()).isGreaterThan(490);
     }
+
+    private static Transfer sent(UUID owner, TransferMode mode, String amount, Instant at) {
+        return new Transfer(UUID.randomUUID(), owner, mode, UUID.randomUUID(), "Destino", Money.of(amount),
+                mode.fee(), "x", "GB" + (long) (Math.random() * 90_000_000L + 10_000_000L), at);
+    }
+
+    @Test
+    void sumaLoEnviadoFueraDeLasCuentasPropiasEnLaVentanaSinContarComisionNiAjenos() {
+        InMemoryTransferRepository repository = new InMemoryTransferRepository();
+        UUID ana = UUID.randomUUID();
+        Instant from = Instant.parse("2026-12-06T05:00:00Z");
+        Instant to = Instant.parse("2026-12-07T05:00:00Z");
+        repository.save(sent(ana, TransferMode.TERCEROS, "100.00", from));                    // borde inferior: entra
+        repository.save(sent(ana, TransferMode.OTROS, "50.00", to.minusSeconds(1)));           // la comisión de 0.25 no suma
+        repository.save(sent(ana, TransferMode.PROPIAS, "999.00", from.plusSeconds(60)));      // entre propias: no cuenta
+        repository.save(sent(ana, TransferMode.TERCEROS, "7.00", to));                         // borde superior: no entra
+        repository.save(sent(ana, TransferMode.TERCEROS, "8.00", from.minusSeconds(1)));       // el día anterior
+        repository.save(sent(UUID.randomUUID(), TransferMode.TERCEROS, "500.00", from.plusSeconds(5))); // de otro cliente
+
+        assertThat(repository.sentOutsideOwnAccounts(ana, from, to)).isEqualTo(Money.of("150.00"));
+        assertThat(repository.sentOutsideOwnAccounts(UUID.randomUUID(), from, to)).isEqualTo(Money.ZERO);
+    }
 }
