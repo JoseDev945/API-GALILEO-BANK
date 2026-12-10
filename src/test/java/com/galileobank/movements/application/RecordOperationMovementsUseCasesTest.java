@@ -49,6 +49,15 @@ class RecordOperationMovementsUseCasesTest {
     }
 
     @Test
+    void unDepositoAsientaUnIngresoPositivoConElConceptoDelCanal() {
+        new RecordDepositMovementUseCase(recordMovement).execute(
+                new RecordDepositMovementUseCase.Command(ANA, FROM, "Depósito en ventanilla", Money.of("250.50")));
+
+        verify(recordMovement).execute(ANA, FROM, "Depósito en ventanilla", "Ingreso", Money.of("250.50"));
+        verifyNoMoreInteractions(recordMovement);
+    }
+
+    @Test
     void unPagoDeServicioAsientaElGastoEnNegativoConLaCategoriaServicios() {
         new RecordPaymentMovementUseCase(recordMovement).execute(
                 new RecordPaymentMovementUseCase.Command(ANA, FROM, "Electricidad", Money.of("38.75")));

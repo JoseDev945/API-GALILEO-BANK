@@ -3,9 +3,12 @@ package com.galileobank.accounts.infrastructure;
 import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.accounts.application.AccountNumberGenerator;
 import com.galileobank.accounts.application.AccountRepository;
+import com.galileobank.accounts.application.AccountsService;
+import com.galileobank.accounts.application.DepositFundsUseCase;
 import com.galileobank.accounts.application.ListAccountsUseCase;
 import com.galileobank.accounts.application.MoveFundsUseCase;
 import com.galileobank.accounts.application.OpenSavingsAccountUseCase;
+import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
@@ -32,7 +35,7 @@ class AccountsConfig {
     }
 
     @Bean
-    AccountsApi accountsApi(AccountRepository accounts) {
-        return new MoveFundsUseCase(accounts);
+    AccountsApi accountsApi(AccountRepository accounts, EventPublisher events, Clock clock) {
+        return new AccountsService(new MoveFundsUseCase(accounts), new DepositFundsUseCase(accounts, events, clock));
     }
 }

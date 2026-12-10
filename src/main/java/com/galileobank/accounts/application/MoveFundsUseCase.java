@@ -1,6 +1,8 @@
 package com.galileobank.accounts.application;
 
-import com.galileobank.accounts.api.AccountsApi;
+import com.galileobank.accounts.api.AccountsApi.Credited;
+import com.galileobank.accounts.api.AccountsApi.Result;
+import com.galileobank.accounts.api.AccountsApi.Target;
 import com.galileobank.accounts.domain.Account;
 import com.galileobank.accounts.domain.AccountErrors;
 import com.galileobank.shared.domain.Money;
@@ -11,13 +13,13 @@ import java.util.UUID;
 /**
  * Caso de uso: mueve dinero desde una cuenta de depósito del cliente hacia otra cuenta (propia o de un
  * tercero) o hacia otro banco. Es la <b>puerta de entrada que usan los demás módulos</b> (transferencias,
- * pagos) para tocar saldos a través de {@link AccountsApi}: ellos deciden la comisión y el concepto; este
+ * pagos) para tocar saldos a través de {@code AccountsApi}: ellos deciden la comisión y el concepto; este
  * módulo protege el saldo.
  *
  * <p>Primero se debita el origen (con la comprobación de saldo dentro de la operación atómica) y solo
  * después se acredita el destino, así que nunca se acredita dinero que no se pudo debitar.
  */
-public class MoveFundsUseCase implements AccountsApi {
+public class MoveFundsUseCase {
 
     private final AccountRepository accounts;
 
@@ -25,8 +27,7 @@ public class MoveFundsUseCase implements AccountsApi {
         this.accounts = accounts;
     }
 
-    @Override
-    public Result moveFunds(UUID ownerId, UUID fromAccountId, Target target, Money amount, Money fee) {
+    public Result execute(UUID ownerId, UUID fromAccountId, Target target, Money amount, Money fee) {
         Objects.requireNonNull(target, "El destino no puede ser nulo");
         if (amount == null || !amount.isPositive() || fee == null || fee.isNegative()) {
             throw new IllegalArgumentException("El monto debe ser mayor que cero y la comisión no puede ser negativa");

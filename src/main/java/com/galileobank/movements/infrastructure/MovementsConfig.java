@@ -2,6 +2,7 @@ package com.galileobank.movements.infrastructure;
 
 import com.galileobank.movements.application.ListMovementsUseCase;
 import com.galileobank.movements.application.MovementRepository;
+import com.galileobank.movements.application.RecordDepositMovementUseCase;
 import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.movements.application.RecordPaymentMovementUseCase;
 import com.galileobank.movements.application.RecordTransferMovementsUseCase;
@@ -24,6 +25,11 @@ class MovementsConfig {
     @Bean
     RecordTransferMovementsUseCase recordTransferMovementsUseCase(RecordMovementUseCase recordMovement) {
         return new RecordTransferMovementsUseCase(recordMovement);
+    }
+
+    @Bean
+    RecordDepositMovementUseCase recordDepositMovementUseCase(RecordMovementUseCase recordMovement) {
+        return new RecordDepositMovementUseCase(recordMovement);
     }
 
     @Bean
