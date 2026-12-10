@@ -7,6 +7,8 @@ import com.galileobank.payments.application.PayScheduledPaymentUseCase;
 import com.galileobank.payments.application.SchedulePaymentUseCase;
 import com.galileobank.shared.web.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -77,6 +79,8 @@ public class PagosController {
 
     @PostMapping("/programados")
     @ResponseStatus(HttpStatus.CREATED)
+    @Parameter(name = "Idempotency-Key", in = ParameterIn.HEADER, required = false,
+            description = "Un valor único por intento (p. ej. un UUID que el front genera al tocar el botón). Si se repite con la misma solicitud, la API devuelve la misma respuesta sin ejecutar la operación otra vez (cabecera Idempotency-Replayed: true); con otra solicitud responde 422 CLAVE_IDEMPOTENCIA_REUTILIZADA; si la primera aún se procesa, 409 OPERACION_EN_CURSO.")
     @Operation(summary = "Programar un pago",
             description = "Deja registrado un pago de servicio con su vencimiento. **No mueve dinero**: solo lo agrega a «Próximos pagos».")
     @ApiResponse(responseCode = "201", description = "Pago programado")
@@ -106,6 +110,8 @@ public class PagosController {
     }
 
     @PostMapping("/programados/{id}/pagar")
+    @Parameter(name = "Idempotency-Key", in = ParameterIn.HEADER, required = false,
+            description = "Un valor único por intento (p. ej. un UUID que el front genera al tocar el botón). Si se repite con la misma solicitud, la API devuelve la misma respuesta sin ejecutar la operación otra vez (cabecera Idempotency-Replayed: true); con otra solicitud responde 422 CLAVE_IDEMPOTENCIA_REUTILIZADA; si la primera aún se procesa, 409 OPERACION_EN_CURSO.")
     @Operation(summary = "Pagar un pago programado",
             description = """
                     Cobra el pago de una cuenta de depósito del cliente autenticado y lo asienta en sus movimientos.
