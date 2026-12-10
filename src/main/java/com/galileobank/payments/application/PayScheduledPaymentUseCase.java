@@ -1,20 +1,22 @@
 package com.galileobank.payments.application;
 
 import com.galileobank.accounts.api.AccountsApi;
-import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.payments.domain.PaymentErrors;
 import com.galileobank.payments.domain.PaymentReceipt;
 import com.galileobank.payments.domain.ScheduledPayment;
+import com.galileobank.payments.events.PaymentCompleted;
+import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.Money;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
  * Caso de uso: cobrar un pago programado de una cuenta de depósito del cliente.
  *
- * <p>Orquesta dos módulos sin tocar sus entrañas: {@code accounts} descuenta el saldo (y protege que no se
- * sobregire) y {@code movements} lo asienta en el estado de cuenta. El dinero sale hacia el proveedor, que no es
- * una cuenta de Galileo BANK, y no hay comisión.
+ * <p>{@code accounts} descuenta el saldo (y protege que no se sobregire) por su API; después se publica
+ * {@link PaymentCompleted} y {@code movements} lo asienta en el estado de cuenta. El dinero sale hacia el proveedor,
+ * que no es una cuenta de Galileo BANK, y no hay comisión.
  *
  * <p><b>Doble cobro:</b> el pago se «reclama» primero con una operación atómica ({@code removeByIdAndOwner}). Si
  * el cliente toca dos veces el botón, solo una petición recibe el pago y la otra responde 404; el dinero nunca
@@ -22,19 +24,17 @@ import java.util.UUID;
  */
 public class PayScheduledPaymentUseCase {
 
-    private static final String CATEGORY_SERVICES = "Servicios";
-
     private final ScheduledPaymentRepository payments;
     private final AccountsApi accounts;
-    private final RecordMovementUseCase recordMovement;
+    private final EventPublisher events;
     private final Clock clock;
 
     public PayScheduledPaymentUseCase(
-            ScheduledPaymentRepository payments, AccountsApi accounts, RecordMovementUseCase recordMovement,
+            ScheduledPaymentRepository payments, AccountsApi accounts, EventPublisher events,
             Clock clock) {
         this.payments = payments;
         this.accounts = accounts;
-        this.recordMovement = recordMovement;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -48,9 +48,10 @@ public class PayScheduledPaymentUseCase {
             payments.save(payment);
             throw failed;
         }
-        recordMovement.execute(ownerId, fromAccountId, "Pago de " + payment.title(), CATEGORY_SERVICES,
-                payment.amount().negate());
+        Instant paidAt = clock.instant();
+        events.publish(new PaymentCompleted(
+                payment.id(), ownerId, fromAccountId, payment.title(), payment.amount(), paidAt));
         return new PaymentReceipt(payment.id(), payment.title(), payment.reference(), payment.amount(), fromAccountId,
-                clock.instant());
+                paidAt);
     }
 }

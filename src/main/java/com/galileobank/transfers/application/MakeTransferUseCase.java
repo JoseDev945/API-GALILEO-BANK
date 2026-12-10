@@ -2,41 +2,41 @@ package com.galileobank.transfers.application;
 
 import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.accounts.api.AccountsApi.Target;
-import com.galileobank.movements.application.RecordMovementUseCase;
+import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.IdGenerator;
 import com.galileobank.shared.domain.Money;
 import com.galileobank.transfers.domain.Transfer;
 import com.galileobank.transfers.domain.TransferErrors;
+import com.galileobank.transfers.events.TransferCompleted;
 import java.time.Clock;
 import java.util.UUID;
 
 /**
  * Caso de uso: ejecuta una transferencia.
  *
- * <p>Orquesta tres módulos sin tocar sus entrañas: {@code accounts} mueve el dinero y protege el saldo,
- * {@code movements} asienta lo que verá cada cliente en su estado de cuenta y este módulo guarda el
- * comprobante. La comisión la fija el servidor según el modo.
+ * <p>Orquesta sin tocar las entrañas de otros módulos: {@code accounts} mueve el dinero y protege el saldo
+ * (respuesta inmediata, por su API) y este módulo guarda el comprobante. Después publica {@link TransferCompleted}
+ * y {@code movements} asienta lo que verá cada cliente en su estado de cuenta. La comisión la fija el servidor
+ * según el modo.
  */
 public class MakeTransferUseCase {
 
-    private static final String CATEGORY_TRANSFER = "Transferencia";
-    private static final String CATEGORY_INCOME = "Ingreso";
     private static final int MAX_REFERENCE_ATTEMPTS = 10;
     private static final int OTHER_BANK_MIN = 3;
     private static final int OTHER_BANK_MAX = 60;
 
     private final AccountsApi accounts;
-    private final RecordMovementUseCase recordMovement;
+    private final EventPublisher events;
     private final TransferRepository transfers;
     private final ReferenceGenerator references;
     private final IdGenerator ids;
     private final Clock clock;
 
     public MakeTransferUseCase(
-            AccountsApi accounts, RecordMovementUseCase recordMovement, TransferRepository transfers,
+            AccountsApi accounts, EventPublisher events, TransferRepository transfers,
             ReferenceGenerator references, IdGenerator ids, Clock clock) {
         this.accounts = accounts;
-        this.recordMovement = recordMovement;
+        this.events = events;
         this.transfers = transfers;
         this.references = references;
         this.ids = ids;
@@ -56,14 +56,11 @@ public class MakeTransferUseCase {
         Transfer transfer = new Transfer(ids.next(), command.ownerId(), command.mode(), command.fromAccountId(),
                 destination, command.amount(), fee, command.concept(), uniqueReference(), clock.instant());
 
-        // Una sola línea para el que paga (monto + comisión), como la muestra el front.
-        recordMovement.execute(command.ownerId(), command.fromAccountId(),
-                "Transferencia a " + destination, CATEGORY_TRANSFER, transfer.total().negate());
-        if (moved.credited() != null) {
-            recordMovement.execute(moved.credited().ownerId(), moved.credited().accountId(),
-                    "Transferencia recibida", CATEGORY_INCOME, command.amount());
-        }
         transfers.save(transfer);
+        // Se avisa solo cuando el comprobante ya quedó guardado; los asientos los decide quien escucha.
+        events.publish(new TransferCompleted(transfer.id(), command.ownerId(), command.fromAccountId(), destination,
+                command.amount(), fee, moved.credited() == null ? null : moved.credited().ownerId(),
+                moved.credited() == null ? null : moved.credited().accountId(), transfer.occurredAt()));
         return transfer;
     }
 

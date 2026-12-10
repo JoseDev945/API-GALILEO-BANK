@@ -8,7 +8,6 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import java.util.Set;
 
 /**
  * Regla única de fronteras entre módulos: un módulo solo puede depender de otro a través de sus paquetes
@@ -24,22 +23,16 @@ final class FronterasDeModulos {
     private static final String BASE = "com.galileobank.";
     private static final String COMPARTIDO = "shared";
 
-    /**
-     * Deuda transitoria: {@code transfers} y {@code payments} aún llaman al caso de uso de {@code movements}.
-     * La siguiente tarea lo reemplaza por un evento y esta lista debe quedar vacía.
-     */
-    static final Set<String> EXCEPCIONES_TRANSITORIAS = Set.of("com.galileobank.movements.application");
-
     private FronterasDeModulos() {
     }
 
     static ArchRule soloPorApiOEventos() {
         return classes()
-                .should(soloDependerDeOtrosModulosPorApiOEventos(EXCEPCIONES_TRANSITORIAS))
+                .should(soloDependerDeOtrosModulosPorApiOEventos())
                 .because("un módulo solo expone su api y sus eventos; así puede separarse como microservicio");
     }
 
-    static ArchCondition<JavaClass> soloDependerDeOtrosModulosPorApiOEventos(Set<String> excepciones) {
+    static ArchCondition<JavaClass> soloDependerDeOtrosModulosPorApiOEventos() {
         return new ArchCondition<>("depender de otros módulos solo por sus paquetes api o events") {
             @Override
             public void check(JavaClass origen, ConditionEvents eventos) {
@@ -51,7 +44,7 @@ final class FronterasDeModulos {
                     String paqueteDestino = dependencia.getTargetClass().getPackageName();
                     String moduloDestino = moduloDe(paqueteDestino);
                     if (moduloDestino != null && !moduloDestino.equals(moduloOrigen)
-                            && !esPublico(paqueteDestino, moduloDestino) && !excepciones.contains(paqueteDestino)) {
+                            && !esPublico(paqueteDestino, moduloDestino)) {
                         eventos.add(SimpleConditionEvent.violated(dependencia, dependencia.getDescription()));
                     }
                 }

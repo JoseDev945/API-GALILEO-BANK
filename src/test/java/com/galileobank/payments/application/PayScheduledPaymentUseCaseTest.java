@@ -12,9 +12,10 @@ import static org.mockito.Mockito.when;
 
 import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.accounts.domain.AccountErrors;
-import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.payments.domain.PaymentReceipt;
 import com.galileobank.payments.domain.ScheduledPayment;
+import com.galileobank.payments.events.PaymentCompleted;
+import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.BusinessRuleException;
 import com.galileobank.shared.domain.Money;
 import com.galileobank.shared.domain.NotFoundException;
@@ -37,21 +38,22 @@ class PayScheduledPaymentUseCaseTest {
 
     private final ScheduledPaymentRepository payments = mock(ScheduledPaymentRepository.class);
     private final AccountsApi accounts = mock(AccountsApi.class);
-    private final RecordMovementUseCase recordMovement = mock(RecordMovementUseCase.class);
+    private final EventPublisher events = mock(EventPublisher.class);
     private final PayScheduledPaymentUseCase pay =
-            new PayScheduledPaymentUseCase(payments, accounts, recordMovement, Clock.fixed(NOW, ZoneOffset.UTC));
+            new PayScheduledPaymentUseCase(payments, accounts, events, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
-    void cobraSinComisionHaciaFueraDelBancoYAsientaElGasto() {
+    void cobraSinComisionHaciaFueraDelBancoYPublicaElPagoCompletado() {
         when(payments.removeByIdAndOwner(PAYMENT_ID, ANA)).thenReturn(Optional.of(PAYMENT));
 
         PaymentReceipt receipt = pay.execute(ANA, PAYMENT_ID, ACCOUNT);
 
-        var order = inOrder(payments, accounts, recordMovement);
+        var order = inOrder(payments, accounts, events);
         order.verify(payments).removeByIdAndOwner(PAYMENT_ID, ANA); // primero se reclama
         order.verify(accounts).moveFunds(eq(ANA), eq(ACCOUNT), any(AccountsApi.Target.OtherBank.class),
                 eq(Money.of("38.75")), eq(Money.ZERO));
-        order.verify(recordMovement).execute(ANA, ACCOUNT, "Pago de Electricidad", "Servicios", Money.of("-38.75"));
+        order.verify(events).publish(new PaymentCompleted(
+                PAYMENT_ID, ANA, ACCOUNT, "Electricidad", Money.of("38.75"), NOW)); // solo si el dinero salió
         verify(payments, never()).save(any());
         assertThat(receipt).isEqualTo(new PaymentReceipt(
                 PAYMENT_ID, "Electricidad", "NIS-0045123", Money.of("38.75"), ACCOUNT, NOW));
@@ -65,7 +67,7 @@ class PayScheduledPaymentUseCaseTest {
                 .isInstanceOfSatisfying(NotFoundException.class,
                         e -> assertThat(e.code()).isEqualTo("PAGO_NO_ENCONTRADO"));
         verify(accounts, never()).moveFunds(any(), any(), any(), any(), any());
-        verify(recordMovement, never()).execute(any(), any(), any(), any(), any());
+        verify(events, never()).publish(any());
     }
 
     @Test
@@ -77,6 +79,6 @@ class PayScheduledPaymentUseCaseTest {
                 .isInstanceOfSatisfying(BusinessRuleException.class,
                         e -> assertThat(e.code()).isEqualTo("SALDO_INSUFICIENTE"));
         verify(payments).save(PAYMENT);
-        verify(recordMovement, never()).execute(any(), any(), any(), any(), any());
+        verify(events, never()).publish(any());
     }
 }

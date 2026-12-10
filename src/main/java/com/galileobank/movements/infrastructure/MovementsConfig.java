@@ -3,6 +3,8 @@ package com.galileobank.movements.infrastructure;
 import com.galileobank.movements.application.ListMovementsUseCase;
 import com.galileobank.movements.application.MovementRepository;
 import com.galileobank.movements.application.RecordMovementUseCase;
+import com.galileobank.movements.application.RecordPaymentMovementUseCase;
+import com.galileobank.movements.application.RecordTransferMovementsUseCase;
 import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
@@ -17,6 +19,16 @@ class MovementsConfig {
     RecordMovementUseCase recordMovementUseCase(
             MovementRepository movements, IdGenerator ids, EventPublisher events, Clock clock) {
         return new RecordMovementUseCase(movements, ids, events, clock);
+    }
+
+    @Bean
+    RecordTransferMovementsUseCase recordTransferMovementsUseCase(RecordMovementUseCase recordMovement) {
+        return new RecordTransferMovementsUseCase(recordMovement);
+    }
+
+    @Bean
+    RecordPaymentMovementUseCase recordPaymentMovementUseCase(RecordMovementUseCase recordMovement) {
+        return new RecordPaymentMovementUseCase(recordMovement);
     }
 
     @Bean
