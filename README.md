@@ -230,7 +230,7 @@ adaptadores, web) es privado:
 - Cuando el modelo del módulo ajeno no le sirve al consumidor, este define su propio puerto y un adaptador que llama
   a la API del otro (p. ej. `cards.HolderNameProvider` → `identity.api.IdentityApi`).
 - `FronterasDeModulos` (ArchUnit) lo hace cumplir en cada build para **todos** los módulos, también los futuros.
-  Hoy queda una excepción transitoria: `movements.application`, que pasará a eventos en la siguiente tarea.
+  No hay excepciones: si un módulo necesita algo de otro, o lo pide por su `api` o reacciona a un evento.
 
 ## Eventos entre módulos
 
@@ -273,7 +273,7 @@ Parámetros opcionales: `cuentaId` (el `id` de `/cuentas`) y `filtro` = `todos` 
 
 - `grupo` ("Hoy", "Ayer", "1 de diciembre", y "1 de diciembre de 2025" si es de otro año) lo calcula la API en **hora de Panamá**, no en UTC, para que una compra de las 9 p. m. no caiga en el día equivocado.
 - El id del cliente sale siempre del token; pedir la `cuentaId` de otro cliente devuelve lista vacía, sin delatar que existe.
-- El módulo no conoce las clases de `accounts`: guarda el id de la cuenta como referencia. Otros módulos (transferencias, pagos, tarjetas) asientan movimientos con `RecordMovementUseCase`, que pone la hora del servidor.
+- El módulo no conoce las clases de `accounts`: guarda el id de la cuenta como referencia. Los movimientos nacen de eventos: `movements` escucha `transfers.events.TransferCompleted` y `payments.events.PaymentCompleted` y los asienta con `RecordMovementUseCase`, que pone la hora del servidor. Quien opera (transferencias, pagos) solo cuenta qué pasó; cómo se ve en el estado de cuenta lo decide `movements`.
 - Los movimientos del mismo instante salen con el último asentado primero (el orden de llegada, no el id: los UUIDv7 son aleatorios dentro del mismo milisegundo).
 - Los crean las transferencias; pagos y tarjetas se sumarán. Todavía no hay paginación.
 
@@ -297,8 +297,8 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 - La **comisión la fija el servidor** según el modo; el cliente no puede mandarla. El origen paga `monto + comision`; el destino recibe `monto`.
 - Solo se puede enviar desde cuentas de **depósito** propias (no desde la tarjeta). El saldo se comprueba **dentro** de la operación atómica de `accounts` (`AccountRepository.update`), así que cien transferencias simultáneas nunca gastan el mismo saldo dos veces.
 - Errores `422`: `SALDO_INSUFICIENTE`, `CUENTA_ORIGEN_INVALIDA` y `DESTINO_NO_VALIDO`. Este último es **el mismo** para destino inexistente, de tarjeta, igual al origen o mal formado: no sirve para adivinar números de cuenta, y el número completo de un tercero nunca se guarda ni se devuelve.
-- Cada transferencia asienta sus movimientos: una línea para quien paga (`monto + comision`) y, si el destino es de Galileo BANK, «Transferencia recibida» para quien recibe.
-- `accounts` expone `MoveFundsUseCase` (mover dinero entre cuentas) como puerta de entrada para este módulo y para los pagos.
+- Cada transferencia publica `TransferCompleted` y `movements` asienta sus movimientos: una línea para quien paga (`monto + comision`) y, si el destino es de Galileo BANK, «Transferencia recibida» para quien recibe.
+- `accounts` publica `AccountsApi.moveFunds` (mover dinero entre cuentas) como puerta de entrada para este módulo y para los pagos.
 - Pendiente: **no hay forma de ingresar dinero** (depósitos), así que toda cuenta nace en 0 y toda transferencia responde `SALDO_INSUFICIENTE` hasta que existan; no hay `Idempotency-Key` (un doble toque del botón ejecuta dos veces); sin límite por transferencia ni por día; y mientras la persistencia sea en memoria, la transferencia no es transaccional entre cuentas y movimientos (con SQL Server debe ir en una sola transacción).
 
 ## Módulo `cards` (tarjetas)
@@ -338,7 +338,7 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 | `DELETE /api/v1/pagos/programados/{id}` | Cancela un pago programado (`204`). Ajeno o inexistente: `404 PAGO_NO_ENCONTRADO` |
 | `POST /api/v1/pagos/programados/{id}/pagar` | Cobra el pago de una cuenta de depósito propia (`{ "origenId": "<id de /cuentas>" }`). Devuelve el comprobante: `id`, `titulo`, `referencia`, `monto`, `origenId`, `fecha` |
 
-- Programar **no mueve dinero**: solo agrega el pago a «Próximos pagos». Pagar descuenta el saldo con `MoveFundsUseCase` (sin comisión, el dinero sale hacia el proveedor) y asienta el movimiento «Pago de Electricidad», categoría `Servicios`, que además genera el aviso «Cargo en tu cuenta».
+- Programar **no mueve dinero**: solo agrega el pago a «Próximos pagos». Pagar descuenta el saldo con `AccountsApi.moveFunds` (sin comisión, el dinero sale hacia el proveedor) y publica `PaymentCompleted`, con lo que `movements` asienta «Pago de Electricidad», categoría `Servicios`, que además genera el aviso «Cargo en tu cuenta».
 - **Sin doble cobro:** el pago se reclama con una operación atómica antes de mover el dinero; si el cliente toca dos veces el botón, solo una petición cobra y la otra responde `404`. Si el cobro falla (`SALDO_INSUFICIENTE`, `CUENTA_ORIGEN_INVALIDA`) el pago vuelve a la lista.
 - Errores `422`: `CATEGORIA_NO_VALIDA`, `FECHA_VENCIMIENTO_INVALIDA` (desde hoy en Panamá y dentro de 366 días), `LIMITE_PAGOS_PROGRAMADOS` (50 pendientes por cliente, para que una cuenta no llene la memoria), y al pagar `SALDO_INSUFICIENTE` o `CUENTA_ORIGEN_INVALIDA`.
 - Pendiente: no hay historial de pagos cobrados aparte del movimiento; el recordatorio «tu pago vence pronto» (aviso de tipo `pago`) necesita un proceso programado y llegará después; mientras la persistencia sea en memoria, el cobro no es transaccional entre `accounts` y `movements`.

@@ -1,7 +1,6 @@
 package com.galileobank.payments.infrastructure;
 
 import com.galileobank.accounts.api.AccountsApi;
-import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.payments.application.CancelScheduledPaymentUseCase;
 import com.galileobank.payments.application.ListPaymentCategoriesUseCase;
 import com.galileobank.payments.application.ListUpcomingPaymentsUseCase;
@@ -9,6 +8,7 @@ import com.galileobank.payments.application.PayScheduledPaymentUseCase;
 import com.galileobank.payments.application.PaymentCategoryCatalog;
 import com.galileobank.payments.application.SchedulePaymentUseCase;
 import com.galileobank.payments.application.ScheduledPaymentRepository;
+import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
@@ -41,9 +41,9 @@ class PaymentsConfig {
 
     @Bean
     PayScheduledPaymentUseCase payScheduledPaymentUseCase(
-            ScheduledPaymentRepository payments, AccountsApi accounts, RecordMovementUseCase recordMovement,
+            ScheduledPaymentRepository payments, AccountsApi accounts, EventPublisher events,
             Clock clock) {
-        return new PayScheduledPaymentUseCase(payments, accounts, recordMovement, clock);
+        return new PayScheduledPaymentUseCase(payments, accounts, events, clock);
     }
 
     @Bean

@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -14,11 +14,12 @@ import static org.mockito.Mockito.when;
 import com.galileobank.accounts.api.AccountsApi;
 import com.galileobank.accounts.api.AccountsApi.Credited;
 import com.galileobank.accounts.api.AccountsApi.Target;
-import com.galileobank.movements.application.RecordMovementUseCase;
 import com.galileobank.shared.domain.BusinessRuleException;
+import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.Money;
 import com.galileobank.transfers.domain.Transfer;
 import com.galileobank.transfers.domain.TransferMode;
+import com.galileobank.transfers.events.TransferCompleted;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -36,11 +37,11 @@ class MakeTransferUseCaseTest {
     private static final UUID TRANSFER_ID = UUID.fromString("0192b1c2-3d4e-7f50-8a6b-000000000099");
 
     private final AccountsApi accounts = mock(AccountsApi.class);
-    private final RecordMovementUseCase recordMovement = mock(RecordMovementUseCase.class);
+    private final EventPublisher events = mock(EventPublisher.class);
     private final TransferRepository transfers = mock(TransferRepository.class);
     private final ReferenceGenerator references = mock(ReferenceGenerator.class);
     private final MakeTransferUseCase useCase = new MakeTransferUseCase(
-            accounts, recordMovement, transfers, references, () -> TRANSFER_ID, Clock.fixed(NOW, ZoneOffset.UTC));
+            accounts, events, transfers, references, () -> TRANSFER_ID, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private static MakeTransferCommand command(TransferMode mode, String destination, String amount) {
         return new MakeTransferCommand(ANA, mode, FROM, destination, Money.of(amount), "alquiler");
@@ -51,7 +52,7 @@ class MakeTransferUseCaseTest {
     }
 
     @Test
-    void aUnTerceroMueveElDineroYAsientaUnMovimientoParaCadaCliente() {
+    void aUnTerceroMueveElDineroYPublicaElEventoConPagadorYReceptor() {
         when(references.next()).thenReturn("GB48210397");
         when(transfers.existsByReference("GB48210397")).thenReturn(false);
         when(accounts.moveFunds(ANA, FROM, new Target.AccountNumber("4444444444"), Money.of("100.00"), Money.ZERO))
@@ -67,13 +68,12 @@ class MakeTransferUseCaseTest {
         assertThat(result.total()).isEqualTo(Money.of("100.00"));
         assertThat(result.occurredAt()).isEqualTo(NOW);
         verify(transfers).save(result);
-        verify(recordMovement).execute(ANA, FROM, "Transferencia a Cuenta de ahorros •••• 4444", "Transferencia",
-                Money.of("-100.00"));
-        verify(recordMovement).execute(LUIS, TO, "Transferencia recibida", "Ingreso", Money.of("100.00"));
+        verify(events).publish(new TransferCompleted(TRANSFER_ID, ANA, FROM, "Cuenta de ahorros •••• 4444",
+                Money.of("100.00"), Money.ZERO, LUIS, TO, NOW));
     }
 
     @Test
-    void aOtroBancoCobraLaComisionDelServidorYSoloAsientaElMovimientoDelQuePaga() {
+    void aOtroBancoCobraLaComisionDelServidorYElEventoNoTraeReceptor() {
         when(references.next()).thenReturn("GB00000001");
         when(accounts.moveFunds(ANA, FROM, new Target.OtherBank(), Money.of("10.00"), Money.of("0.25")))
                 .thenReturn(moved(null));
@@ -83,22 +83,32 @@ class MakeTransferUseCaseTest {
         assertThat(result.destination()).isEqualTo("Banco Ejemplo 0012345");
         assertThat(result.fee()).isEqualTo(Money.of("0.25"));
         assertThat(result.total()).isEqualTo(Money.of("10.25"));
-        verify(recordMovement).execute(ANA, FROM, "Transferencia a Banco Ejemplo 0012345", "Transferencia",
-                Money.of("-10.25"));
-        verify(recordMovement, times(1)).execute(any(), any(), any(), any(), any());
+        verify(events).publish(new TransferCompleted(TRANSFER_ID, ANA, FROM, "Banco Ejemplo 0012345",
+                Money.of("10.00"), Money.of("0.25"), null, null, NOW));
     }
 
     @Test
-    void entreCuentasPropiasAsientaLaSalidaYLaEntradaDelMismoCliente() {
+    void entreCuentasPropiasElReceptorEsElMismoCliente() {
         when(references.next()).thenReturn("GB00000002");
         when(accounts.moveFunds(ANA, FROM, new Target.OwnAccount(TO), Money.of("5.00"), Money.ZERO))
                 .thenReturn(moved(new Credited(ANA, TO, "2222", "Cuenta corriente")));
 
         useCase.execute(command(TransferMode.PROPIAS, TO.toString(), "5.00"));
 
-        verify(recordMovement).execute(ANA, FROM, "Transferencia a Cuenta corriente •••• 2222", "Transferencia",
-                Money.of("-5.00"));
-        verify(recordMovement).execute(ANA, TO, "Transferencia recibida", "Ingreso", Money.of("5.00"));
+        verify(events).publish(new TransferCompleted(TRANSFER_ID, ANA, FROM, "Cuenta corriente •••• 2222",
+                Money.of("5.00"), Money.ZERO, ANA, TO, NOW));
+    }
+
+    @Test
+    void elEventoSePublicaSoloDespuesDeGuardarElComprobante() {
+        when(references.next()).thenReturn("GB00000004");
+        when(accounts.moveFunds(any(), any(), any(), any(), any())).thenReturn(moved(null));
+
+        useCase.execute(command(TransferMode.OTROS, "Banco Ejemplo", "1"));
+
+        var orden = inOrder(transfers, events);
+        orden.verify(transfers).save(any());
+        orden.verify(events).publish(any(TransferCompleted.class));
     }
 
     @Test
@@ -120,6 +130,7 @@ class MakeTransferUseCaseTest {
         assertThatThrownBy(() -> useCase.execute(command(TransferMode.OTROS, "Banco Ejemplo", "1")))
                 .isInstanceOf(IllegalStateException.class);
         verify(transfers, never()).save(any());
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -129,7 +140,7 @@ class MakeTransferUseCaseTest {
 
         assertThatThrownBy(() -> useCase.execute(command(TransferMode.OTROS, "Banco Ejemplo", "999")))
                 .isSameAs(sinSaldo);
-        verifyNoInteractions(recordMovement, transfers);
+        verifyNoInteractions(events, transfers);
     }
 
     @Test
@@ -148,7 +159,7 @@ class MakeTransferUseCaseTest {
         }
         assertThatThrownBy(() -> useCase.execute(command(TransferMode.TERCEROS, null, "1")))
                 .isInstanceOf(BusinessRuleException.class);
-        verifyNoInteractions(accounts, recordMovement, transfers);
+        verifyNoInteractions(accounts, events, transfers);
     }
 
     @Test
