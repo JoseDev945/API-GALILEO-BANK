@@ -45,7 +45,7 @@ public class NotifyMovementUseCase {
     }
 
     /** {@code 1250} -> {@code 1,250.00}, como lo muestra el front. */
-    private static String format(BigDecimal amount) {
+    static String format(BigDecimal amount) {
         return new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.US)).format(amount);
     }
 }

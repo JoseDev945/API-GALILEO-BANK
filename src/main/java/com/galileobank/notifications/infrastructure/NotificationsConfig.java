@@ -7,6 +7,7 @@ import com.galileobank.notifications.application.NotificationPrefsRepository;
 import com.galileobank.notifications.application.NotificationPrefsUseCases;
 import com.galileobank.notifications.application.NotificationRepository;
 import com.galileobank.notifications.application.NotifyMovementUseCase;
+import com.galileobank.notifications.application.NotifyPaymentDueUseCase;
 import com.galileobank.notifications.application.NotifySecurityUseCase;
 import com.galileobank.shared.domain.IdGenerator;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +21,12 @@ class NotificationsConfig {
     NotifyMovementUseCase notifyMovementUseCase(
             NotificationRepository notifications, NotificationPrefsRepository prefs, IdGenerator ids) {
         return new NotifyMovementUseCase(notifications, prefs, ids);
+    }
+
+    @Bean
+    NotifyPaymentDueUseCase notifyPaymentDueUseCase(
+            NotificationRepository notifications, NotificationPrefsRepository prefs, IdGenerator ids) {
+        return new NotifyPaymentDueUseCase(notifications, prefs, ids);
     }
 
     @Bean

@@ -47,6 +47,9 @@ class PagosIntegrationTest {
     @Autowired
     private AccountRepository accounts;
 
+    @Autowired
+    private com.galileobank.payments.application.RemindDuePaymentsUseCase recordatorio;
+
     @MockitoBean
     private VerificationEmailSender emailSender;
 
@@ -309,5 +312,23 @@ class PagosIntegrationTest {
         programarConClave(ana, "corta", "10").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CLAVE_IDEMPOTENCIA_INVALIDA"));
         programar(ana, "electricidad", "10", hoyEnPanama(3)).andExpect(status().isCreated()); // sin clave, como antes
+    }
+
+    @Test
+    void unPagoPorVencerLlegaUnaSolaVezALaBandejaDeSuDuenoYNoAlDeOtro() throws Exception {
+        String token = abrirSesion("pagos.recuerda", "8-1500-1500");
+        String tokenOtro = abrirSesion("pagos.sinaviso", "8-1510-1510");
+        programar(token, "electricidad", "38.75", hoyEnPanama(2)).andExpect(status().isCreated());
+        programar(token, "agua", "12.00", hoyEnPanama(30)).andExpect(status().isCreated()); // lejano: no avisa
+
+        recordatorio.execute();
+        recordatorio.execute(); // una segunda corrida no repite el aviso
+
+        String bandeja = mockMvc.perform(get("/api/v1/notificaciones").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<java.util.List<Object>>read(bandeja, "$[?(@.titulo == 'Pago por vencer')]")).hasSize(1);
+        assertThat(bandeja).contains("Electricidad · $38.75 · vence en 2 días").doesNotContain("NIS-0045123");
+        mockMvc.perform(get("/api/v1/notificaciones").header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenOtro))
+                .andExpect(jsonPath("$.length()").value(0));
     }
 }

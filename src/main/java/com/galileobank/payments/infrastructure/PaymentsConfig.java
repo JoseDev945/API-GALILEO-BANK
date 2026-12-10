@@ -8,16 +8,20 @@ import com.galileobank.payments.application.ListUpcomingPaymentsUseCase;
 import com.galileobank.payments.application.PayScheduledPaymentUseCase;
 import com.galileobank.payments.application.PaymentCategoryCatalog;
 import com.galileobank.payments.application.PaymentReceiptRepository;
+import com.galileobank.payments.application.PaymentReminderLog;
+import com.galileobank.payments.application.RemindDuePaymentsUseCase;
 import com.galileobank.payments.application.SchedulePaymentUseCase;
 import com.galileobank.payments.application.ScheduledPaymentRepository;
 import com.galileobank.shared.domain.EventPublisher;
 import com.galileobank.shared.domain.IdGenerator;
 import java.time.Clock;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /** Cablea el módulo de pagos de servicios: catálogo y casos de uso (clases Java puras). */
 @Configuration
+@EnableConfigurationProperties(PaymentRemindersProperties.class)
 class PaymentsConfig {
 
     @Bean
@@ -51,6 +55,13 @@ class PaymentsConfig {
     @Bean
     ListPaymentHistoryUseCase listPaymentHistoryUseCase(PaymentReceiptRepository receipts) {
         return new ListPaymentHistoryUseCase(receipts);
+    }
+
+    @Bean
+    RemindDuePaymentsUseCase remindDuePaymentsUseCase(
+            ScheduledPaymentRepository payments, PaymentReminderLog log, EventPublisher events, Clock clock,
+            PaymentRemindersProperties reminders) {
+        return new RemindDuePaymentsUseCase(payments, log, events, clock, reminders.toPolicy());
     }
 
     @Bean

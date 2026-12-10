@@ -353,7 +353,7 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 - Las notificaciones **nacen de eventos**: `movements` publica `MovementRecorded` (sin datos personales) y este módulo crea el aviso «Dinero recibido» / «Cargo en tu cuenta». Los módulos no se llaman entre sí.
 - Si el cliente apagó la categoría `movimientos`, el aviso no se crea. Predeterminado: push, correo, movimientos, pagos y seguridad activos; sms y promociones apagados.
 - `grupo` («Hoy», «Ayer», día de la semana o «1 de diciembre») y `hora` se calculan en la zona del banco (America/Panama).
-- Pendiente: el envío real por push, correo y SMS (hoy solo hay bandeja); los avisos de `pago` y `seguridad` se sumarán con sus módulos.
+- Pendiente: el envío real por push, correo y SMS (hoy solo hay bandeja); los avisos de `pago` (por vencer) y `seguridad` ya se crean desde sus módulos.
 
 ## Módulo `payments` (pagos de servicios)
 
@@ -369,7 +369,8 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 - **Sin doble cobro:** el pago se reclama con una operación atómica antes de mover el dinero; si el cliente toca dos veces el botón, solo una petición cobra y la otra responde `404`. Si el cobro falla (`SALDO_INSUFICIENTE`, `CUENTA_ORIGEN_INVALIDA`) el pago vuelve a la lista.
 - Errores `422`: `CATEGORIA_NO_VALIDA`, `FECHA_VENCIMIENTO_INVALIDA` (desde hoy en Panamá y dentro de 366 días), `LIMITE_PAGOS_PROGRAMADOS` (50 pendientes por cliente, para que una cuenta no llene la memoria), y al pagar `SALDO_INSUFICIENTE` o `CUENTA_ORIGEN_INVALIDA`.
 - **Historial:** `GET /api/v1/pagos/historial?limite=50` (1 a 100) devuelve los pagos ya cobrados del cliente, el más reciente primero, con el mismo contrato que el comprobante de pagar (`PagoRealizadoResponse`). El comprobante se guarda antes de avisar a `movements`. Solo se guardan los cobros que de verdad se hicieron.
-- Pendiente: el recordatorio «tu pago vence pronto» (aviso de tipo `pago`) necesita un proceso programado y llegará después; mientras la persistencia sea en memoria, el cobro no es transaccional entre `accounts` y `movements`.
+- **Recordatorio «tu pago vence pronto»:** un proceso periódico (`DuePaymentsReminderJob`, cada hora) busca los pagos programados que vencen en los próximos 3 días —o ya vencieron sin pagarse— y publica `payments.events.PaymentDueSoon` **una sola vez por pago**; `notifications` lo recibe y deja un aviso de tipo `pago` («Pago por vencer · Electricidad · $38.75 · vence mañana»), salvo que el cliente haya apagado la categoría «pagos». El aviso nunca lleva la referencia del cliente ante el proveedor. Se ajusta con `galileo.payments.reminders.enabled` (por defecto `true`), `.days-before` (3, de 0 a 30), `.zone` (`America/Panama`), `.interval` (`PT1H`) e `.initial-delay` (`PT1M`). Si un oyente falla, el aviso se libera y se reintenta en la próxima corrida. Con varias instancias, el registro de avisos (`PaymentReminderLog.claim`) debe ser atómico en la base (clave única por pago) para que no se repita.
+- Pendiente: mientras la persistencia sea en memoria, el cobro no es transaccional entre `accounts` y `movements`.
 - Las categorías están fijas en el código (`StaticPaymentCategoryCatalog`) detrás de un puerto; cuando haya convenios con proveedores se cambia por la base de datos.
 
 ## Formato de errores

@@ -2,6 +2,7 @@ package com.galileobank.payments.infrastructure;
 
 import com.galileobank.payments.application.ScheduledPaymentRepository;
 import com.galileobank.payments.domain.ScheduledPayment;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,16 @@ class InMemoryScheduledPaymentRepository implements ScheduledPaymentRepository {
         return payments.values().stream()
                 .filter(e -> e.payment().ownerId().equals(ownerId))
                 .sorted(Comparator.<Entry, java.time.LocalDate>comparing(e -> e.payment().dueDate())
+                        .thenComparingLong(Entry::sequence))
+                .map(Entry::payment)
+                .toList();
+    }
+
+    @Override
+    public List<ScheduledPayment> findDueUntil(LocalDate lastDay) {
+        return payments.values().stream()
+                .filter(e -> !e.payment().dueDate().isAfter(lastDay))
+                .sorted(Comparator.<Entry, LocalDate>comparing(e -> e.payment().dueDate())
                         .thenComparingLong(Entry::sequence))
                 .map(Entry::payment)
                 .toList();
