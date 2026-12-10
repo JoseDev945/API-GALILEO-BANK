@@ -1,14 +1,17 @@
 package com.galileobank.shared.config;
 
 import com.galileobank.shared.domain.ActiveSessionChecker;
+import com.galileobank.shared.domain.IdempotencyStore;
 import io.micrometer.tracing.Tracer;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
@@ -22,6 +25,8 @@ import org.springframework.security.web.SecurityFilterChain;
  *       sin token a una ruta protegida recibe 403 (falta el token anti-CSRF) en vez de 401.</li>
  *   <li><b>Sin CORS</b>: lo resuelve el API Gateway (Kong). La API nunca responde cabeceras
  *       {@code Access-Control-*}, así que ningún navegador puede consumirla directamente.</li>
+ *   <li><b>Idempotencia</b> en transferencias y pagos con la cabecera {@code Idempotency-Key}
+ *       (ver {@link IdempotencyFilter}).</li>
  *   <li>Spring Security añade además cabeceras seguras por defecto ({@code X-Content-Type-Options},
  *       {@code Cache-Control: no-store}, etc.).</li>
  * </ul>
@@ -31,7 +36,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(
-            HttpSecurity http, JwtDecoder jwtDecoder, ActiveSessionChecker sessions, ObjectProvider<Tracer> tracer)
+            HttpSecurity http, JwtDecoder jwtDecoder, ActiveSessionChecker sessions, ObjectProvider<Tracer> tracer,
+            IdempotencyStore idempotency, @Value("${galileo.idempotency.required:false}") boolean idempotencyRequired)
             throws Exception {
         ProblemSecurityHandlers problemHandlers = new ProblemSecurityHandlers(tracer);
         http
@@ -52,7 +58,10 @@ public class SecurityConfig {
                         .accessDeniedHandler(problemHandlers))
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(problemHandlers)
-                        .accessDeniedHandler(problemHandlers));
+                        .accessDeniedHandler(problemHandlers))
+                // Idempotencia de las operaciones de dinero: va justo después de autenticar, para saber de quién es la clave.
+                .addFilterAfter(new IdempotencyFilter(idempotency, new ProblemJsonWriter(tracer), idempotencyRequired),
+                        BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 

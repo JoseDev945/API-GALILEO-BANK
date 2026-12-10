@@ -213,6 +213,30 @@ puertos (`FaqCatalog`, `PlaceCatalog`): cambiarlos por base de datos o un CMS no
 Si se envía solo una coordenada la API responde `422 UBICACION_INCOMPLETA`. Se omite `x`/`y` del front: eran
 posiciones del mapa esquemático que desaparece con un mapa real.
 
+## Idempotencia (`Idempotency-Key`)
+
+Un doble toque del botón o un reenvío tras un corte de red no debe repetir una operación de dinero. En
+`POST /api/v1/transferencias`, `POST /api/v1/pagos/programados` y `POST /api/v1/pagos/programados/{id}/pagar` el front
+envía una cabecera `Idempotency-Key` (p. ej. un UUID generado al tocar el botón, **el mismo en los reintentos de ese
+toque**):
+
+| Situación | Respuesta |
+|---|---|
+| Primera vez | Se ejecuta y se guarda la respuesta (solo las 2xx) |
+| Misma clave y misma solicitud | La misma respuesta, **sin ejecutar nada**, con `Idempotency-Replayed: true` |
+| Misma clave con otra solicitud (otro monto, otro destino) | `422 CLAVE_IDEMPOTENCIA_REUTILIZADA` |
+| Misma clave mientras la primera aún se procesa | `409 OPERACION_EN_CURSO` |
+| Clave mal formada (8–100 caracteres: letras, números, `_ . : -`) | `400 CLAVE_IDEMPOTENCIA_INVALIDA` |
+| Sin la cabecera | Se ejecuta como antes; con `galileo.idempotency.required=true`, `400 CLAVE_IDEMPOTENCIA_REQUERIDA` |
+
+- Un error (saldo insuficiente, validación) **no consume la clave**: el cliente puede corregir y reintentar con la misma.
+- La clave es por cliente (el `sub` del JWT): nadie puede repetir ni adivinar claves ajenas. Vence a las 24 h (`galileo.idempotency.ttl`).
+- Implementación: `shared.config.IdempotencyFilter` (corre justo después de autenticar) y el puerto `shared.domain.IdempotencyStore`.
+  El adaptador actual es **en memoria** (solo desarrollo: se olvida al reiniciar o con varias instancias); el de SQL Server debe
+  guardar las claves en la base y reservarlas con una restricción única.
+- **Front:** hoy no envía la cabecera, así que aún no está protegido; mientras no la envíe, la protección no actúa. Cuando la
+  envíe en las tres operaciones se puede activar `galileo.idempotency.required=true`.
+
 ## Eventos entre módulos
 
 ## Fronteras entre módulos
@@ -301,7 +325,7 @@ Respuesta: `modo`, `origenId`, `destino` (cuenta enmascarada, p. ej. «Cuenta de
 - `accounts` publica `AccountsApi.moveFunds` (mover dinero entre cuentas) como puerta de entrada para este módulo y para los pagos.
 - **Depósitos:** el dinero entra con `AccountsApi.deposit` (canales internos: ventanilla, cajero, red interbancaria), **sin endpoint público**: acuñar saldo no puede estar al alcance de un cliente. Publica `accounts.events.FundsDeposited`; `movements` lo asienta como «Ingreso» y `notifications` avisa. Solo falla con `CUENTA_NO_ENCONTRADA` o `CUENTA_DEPOSITO_INVALIDA` (tarjeta). Las integraciones reales de esos canales las define el dueño.
 - **Saldo de prueba (solo desarrollo):** con persistencia en memoria, `galileo.dev.funds.initial-balance` (o `GALILEO_DEV_FUNDS_INITIALBALANCE`) deposita ese saldo en la cuenta de ahorros de cada cliente que se activa, para probar transferencias y pagos de punta a punta. Sin valor no deposita nada, y con SQL Server (perfil `prod`) el oyente ni se crea.
-- Pendiente: no hay `Idempotency-Key` (un doble toque del botón ejecuta dos veces); sin límite por transferencia ni por día; y mientras la persistencia sea en memoria, la transferencia no es transaccional entre cuentas y movimientos (con SQL Server debe ir en una sola transacción).
+- Pendiente: sin límite por transferencia ni por día; y mientras la persistencia sea en memoria, la transferencia no es transaccional entre cuentas y movimientos (con SQL Server debe ir en una sola transacción).
 
 ## Módulo `cards` (tarjetas)
 

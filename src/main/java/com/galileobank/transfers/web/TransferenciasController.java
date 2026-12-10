@@ -3,6 +3,8 @@ package com.galileobank.transfers.web;
 import com.galileobank.shared.web.AuthenticatedUser;
 import com.galileobank.transfers.application.MakeTransferUseCase;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -44,6 +46,8 @@ public class TransferenciasController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @Parameter(name = "Idempotency-Key", in = ParameterIn.HEADER, required = false,
+            description = "Un valor único por intento (p. ej. un UUID que el front genera al tocar el botón). Si se repite con la misma solicitud, la API devuelve la misma respuesta sin ejecutar la operación otra vez (cabecera Idempotency-Replayed: true); con otra solicitud responde 422 CLAVE_IDEMPOTENCIA_REUTILIZADA; si la primera aún se procesa, 409 OPERACION_EN_CURSO.")
     @Operation(
             summary = "Transferir",
             description = """

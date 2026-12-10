@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -234,5 +235,62 @@ class PagosIntegrationTest {
         mockMvc.perform(post(URL + "/programados").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete(URL + "/programados/" + java.util.UUID.randomUUID())).andExpect(status().isForbidden());
+    }
+
+    private ResultActions programarConClave(String token, String clave, String monto) throws Exception {
+        return mockMvc.perform(post(URL + "/programados").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header("Idempotency-Key", clave).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"categoriaId":"electricidad","referencia":"NIS-0045123","monto":%s,"vence":"%s"}"""
+                        .formatted(monto, hoyEnPanama(5))));
+    }
+
+    @Test
+    void conLaMismaClaveUnReintentoRepiteLaRespuestaYNoDuplicaElPago() throws Exception {
+        String token = abrirSesion("pagos.idem1", "8-1310-1310");
+
+        String primera = programarConClave(token, "intento-0001-abcd", "38.75").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        var reintento = programarConClave(token, "intento-0001-abcd", "38.75").andExpect(status().isCreated())
+                .andExpect(header().string("Idempotency-Replayed", "true")).andReturn();
+
+        assertThat(reintento.getResponse().getContentAsString(StandardCharsets.UTF_8)).isEqualTo(primera);
+        proximos(token).andExpect(jsonPath("$.length()").value(1)); // el doble toque no creó un segundo pago
+    }
+
+    @Test
+    void laMismaClaveConOtroMontoEsUnConflictoYNoCreaNada() throws Exception {
+        String token = abrirSesion("pagos.idem2", "8-1320-1320");
+        programarConClave(token, "intento-0002-abcd", "38.75").andExpect(status().isCreated());
+
+        programarConClave(token, "intento-0002-abcd", "99.99").andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("CLAVE_IDEMPOTENCIA_REUTILIZADA"));
+
+        proximos(token).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void unErrorNoConsumeLaClaveYSePuedeReintentarCorregido() throws Exception {
+        String token = abrirSesion("pagos.idem3", "8-1330-1330");
+
+        programarConClave(token, "intento-0003-abcd", "-5").andExpect(status().isBadRequest());
+        programarConClave(token, "intento-0003-abcd", "38.75").andExpect(status().isCreated())
+                .andExpect(header().doesNotExist("Idempotency-Replayed"));
+
+        proximos(token).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void laClaveEsDeCadaClienteYUnaMalFormadaSeRechaza() throws Exception {
+        String ana = abrirSesion("pagos.idem4", "8-1340-1340");
+        String luis = abrirSesion("pagos.idem5", "8-1350-1350");
+
+        programarConClave(ana, "intento-0004-abcd", "10").andExpect(status().isCreated());
+        programarConClave(luis, "intento-0004-abcd", "10").andExpect(status().isCreated())
+                .andExpect(header().doesNotExist("Idempotency-Replayed")); // no ve la respuesta de Ana
+
+        programarConClave(ana, "corta", "10").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CLAVE_IDEMPOTENCIA_INVALIDA"));
+        programar(ana, "electricidad", "10", hoyEnPanama(3)).andExpect(status().isCreated()); // sin clave, como antes
     }
 }
