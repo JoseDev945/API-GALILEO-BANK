@@ -1,5 +1,5 @@
 # ---- Etapa 1: compilación ------------------------------------------------------
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:24-jdk AS build
 WORKDIR /workspace
 
 # Primero solo lo necesario para resolver dependencias: Docker reutiliza esta capa
@@ -13,7 +13,7 @@ COPY src/ src/
 RUN ./mvnw -B -q package -DskipTests
 
 # ---- Etapa 2: imagen final (solo JRE, sin herramientas de build) ---------------
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 WORKDIR /app
 
 # Parche de seguridad de glibc: la imagen base de Temurin tarda en reconstruirse y el escaneo Trivy del
